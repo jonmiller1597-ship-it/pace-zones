@@ -193,8 +193,22 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
 .small tr.race td { background: var(--accent-soft); }
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
 
-footer { color: var(--muted); font-size: 13px; max-width: 80ch; }
-footer p { margin: 0 0 6px; }
+/* About: the notes on method and storage, folded away until opened */
+.about { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.about summary {
+  list-style: none; cursor: pointer; padding: 15px 18px; border-radius: 10px;
+  font: 600 12.5px/1.2 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.about summary::-webkit-details-marker { display: none; }
+.about summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
+.about[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.about summary:hover { color: var(--ink); }
+.about summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.about-body { padding: 0 18px 18px; color: var(--muted); font-size: 13.5px; max-width: 82ch; }
+.about-body h3 { font: 600 14px/1.3 var(--font-body); color: var(--ink); margin: 16px 0 4px; }
+.about-body h3:first-child { margin-top: 0; }
+.about-body p { margin: 0; }
 
 @media (max-width: 640px) {
   body { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
@@ -356,13 +370,21 @@ footer p { margin: 0 0 6px; }
     </section>
   </div>
 
-  <footer>
-    <p>Athletes: each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
-    <p>How it works: every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
-    <p>Timeline: the gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
-    <p>Goal-pace sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
-    <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. Marathon predictions from races shorter than a half tend to be optimistic, often by 10 minutes or more for runners on lower weekly mileage.</p>
-  </footer>
+  <details class="about" id="about">
+    <summary>About</summary>
+    <div class="about-body">
+      <h3>Athletes</h3>
+      <p>Each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
+      <h3>How it works</h3>
+      <p>Every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
+      <h3>Timeline check</h3>
+      <p>The gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
+      <h3>Goal-pace sessions</h3>
+      <p>Sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
+      <h3>Race paces and zones</h3>
+      <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. Marathon predictions from races shorter than a half tend to be optimistic, often by 10 minutes or more for runners on lower weekly mileage.</p>
+    </div>
+  </details>
 </div>
 
 <script>
