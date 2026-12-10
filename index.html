@@ -87,6 +87,21 @@ h1 span { color: var(--accent); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Athlete bar: pick whose race and goal are shown; each athlete's inputs save on their own */
+.athlete { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: 1 1 auto; min-width: 0; }
+.ath-label { font: 600 12.5px/1.2 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+select#ath { width: auto; flex: 1 1 180px; max-width: 320px; font-weight: 600; }
+.btns { display: flex; gap: 6px; }
+.btn { font: 600 13px/1 var(--font-body); padding: 10px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.btn.danger { color: var(--bad); border-color: var(--bad); background: var(--bad-bg); }
+.ath-form { display: flex; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.ath-form input[type="text"] { flex: 1; font-family: var(--font-body); }
+.ath-meta { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: auto; }
+.link { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
 .inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .panel h2, .section h2 {
@@ -215,6 +230,28 @@ footer p { margin: 0 0 6px; }
     </div>
   </header>
 
+  <section class="athlete" aria-label="Athlete">
+    <div class="who" id="ath-who">
+      <label class="ath-label" for="ath">Athlete</label>
+      <select id="ath"></select>
+      <div class="btns">
+        <button type="button" class="btn" id="ath-new">New</button>
+        <button type="button" class="btn" id="ath-rename">Rename</button>
+        <button type="button" class="btn" id="ath-del">Delete</button>
+      </div>
+    </div>
+    <form class="ath-form" id="ath-form" hidden>
+      <input id="ath-name" type="text" maxlength="40" placeholder="Athlete name" aria-label="Athlete name" autocomplete="off">
+      <button type="submit" class="btn primary">Save</button>
+      <button type="button" class="btn" id="ath-cancel">Cancel</button>
+    </form>
+    <div class="ath-meta">
+      <span id="ath-msg" role="status">Saved on this device.</span>
+      <button type="button" class="link" id="ath-export">Back up</button><span aria-hidden="true">·</span><button type="button" class="link" id="ath-import">Restore</button>
+      <input type="file" id="ath-file" accept="application/json,.json" hidden>
+    </div>
+  </section>
+
   <section class="inputs" aria-label="Race inputs">
     <div class="panel">
       <h2><i class="dot now"></i>Recent race result</h2>
@@ -314,6 +351,7 @@ footer p { margin: 0 0 6px; }
   </div>
 
   <footer>
+    <p>Athletes: each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
     <p>How it works: every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
     <p>Timeline: the gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
     <p>Goal-pace sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
@@ -375,16 +413,51 @@ footer p { margin: 0 0 6px; }
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const defaultDate = () => isoDate(new Date(today().getTime() + 16 * 7 * DAY));
 
-  const state = load() || {
-    unit: "mi",
-    r: { dist: "5k", time: "22:30", cval: "", cunit: "km" },
-    g: { dist: "half", time: "1:45:00", cval: "", cunit: "km", date: "" }
-  };
-  // Older saved state carried an athlete profile, heart rate and a phase choice; all are gone
-  delete state.k; delete state.profile; delete state.hr; delete state.sp;
-  if (!state.g.date) state.g.date = defaultDate();
-  function load() { try { const s = JSON.parse(localStorage.getItem("pz-state")); return s && s.r && s.g ? s : null; } catch (e) { return null; } }
-  function save() { try { localStorage.setItem("pz-state", JSON.stringify(state)); } catch (e) {} }
+  // Athletes: each keeps their own recent race and goal race, saved in this browser. Units are shared.
+  const KEY = "pz-athletes";
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  function cleanSide(s, isGoal) {
+    s = s && typeof s === "object" ? s : {};
+    const str = v => typeof v === "string" || typeof v === "number" ? String(v).slice(0, 12) : "";
+    const out = {
+      dist: DISTANCES.some(d => d.id === s.dist) ? s.dist : isGoal ? "half" : "5k",
+      time: str(s.time), cval: str(s.cval), cunit: s.cunit === "mi" ? "mi" : "km"
+    };
+    if (isGoal) out.date = /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? s.date : defaultDate();
+    return out;
+  }
+  const cleanAthlete = (a, n) => ({
+    id: typeof a.id === "string" && /^[\w-]{1,40}$/.test(a.id) ? a.id : uid(),
+    name: String(a.name ?? "").trim().slice(0, 40) || `Athlete ${n || 1}`,
+    r: cleanSide(a.r, false), g: cleanSide(a.g, true),
+    ...(a.example === true ? { example: true } : {})
+  });
+  function loadDb() {
+    try {
+      const db = JSON.parse(localStorage.getItem(KEY));
+      if (db && Array.isArray(db.list) && db.list.length) {
+        db.list = db.list.filter(a => a && typeof a === "object").map((a, i) => cleanAthlete(a, i + 1));
+        if (db.list.length) {
+          if (!db.list.some(a => a.id === db.current)) db.current = db.list[0].id;
+          return db;
+        }
+      }
+    } catch (e) {}
+    // First run, or inputs saved before athletes existed: they become the first athlete
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem("pz-state")); } catch (e) {}
+    // With nothing saved, the first athlete holds example numbers until someone edits it or a backup replaces it
+    const a = cleanAthlete({ r: old?.r || { dist: "5k", time: "22:30" }, g: old?.g || { dist: "half", time: "1:45:00" }, example: !old });
+    return { unit: old?.unit, current: a.id, list: [a] };
+  }
+  const db = loadDb();
+  const cur = () => db.list.find(a => a.id === db.current);
+  // state.r and state.g are the current athlete's own records, so edits land on that athlete
+  const state = { unit: db.unit, r: cur().r, g: cur().g };
+  function save() {
+    db.unit = state.unit;
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
+  }
 
   const predictFrom = (m, s) => predict(m, s.V);
   const racePaces = s => {
@@ -652,20 +725,26 @@ footer p { margin: 0 0 6px; }
     el.innerHTML = DISTANCES.map(d => `<option value="${d.id}">${d.label}</option>`).join("");
     el.value = val;
   }
+  function fillInputs() {
+    ["r", "g"].forEach(p => {
+      $(p + "-dist").value = state[p].dist;
+      $(p + "-time").value = state[p].time;
+      $(p + "-time").dataset.digits = String(state[p].time).replace(/\D/g, "");
+      $(p + "-cval").value = state[p].cval;
+      $(p + "-cunit").value = state[p].cunit;
+      $(p + "-custom").hidden = state[p].dist !== "custom";
+    });
+    $("g-date").value = state.g.date;
+  }
   ["r", "g"].forEach(p => {
     fillSelect(p + "-dist", state[p].dist);
-    $(p + "-time").value = state[p].time;
-    $(p + "-time").dataset.digits = String(state[p].time).replace(/\D/g, "");
-    $(p + "-cval").value = state[p].cval;
-    $(p + "-cunit").value = state[p].cunit;
-    $(p + "-custom").hidden = state[p].dist !== "custom";
     $(p + "-dist").addEventListener("change", e => { state[p].dist = e.target.value; $(p + "-custom").hidden = e.target.value !== "custom"; render(); });
     $(p + "-time").addEventListener("input", e => { autoColon(e.target, e); state[p].time = e.target.value; render(); });
     $(p + "-time").addEventListener("blur", () => { tidyTime(p); render(); });
     $(p + "-cval").addEventListener("input", e => { state[p].cval = e.target.value; render(); });
     $(p + "-cunit").addEventListener("change", e => { state[p].cunit = e.target.value; render(); });
   });
-  $("g-date").value = state.g.date;
+  fillInputs();
   $("g-date").addEventListener("change", e => { state.g.date = e.target.value; render(); });
 
   function setPressed(attr, val) {
@@ -678,6 +757,111 @@ footer p { margin: 0 0 6px; }
   }));
   setPressed("unit", state.unit);
 
+  // Athlete bar
+  let msgTimer;
+  function flash(text) {
+    const el = $("ath-msg");
+    el.textContent = text; clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { el.textContent = "Saved on this device."; }, 5000);
+  }
+  function renderAthletes() {
+    const sorted = [...db.list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+    $("ath").replaceChildren(...sorted.map(a => new Option(a.name, a.id)));
+    $("ath").value = db.current;
+  }
+  function switchTo(id) {
+    db.current = id;
+    const a = cur(); state.r = a.r; state.g = a.g;
+    disarm(); fillInputs(); renderAthletes(); render();
+  }
+  let formMode = null;
+  function openForm(mode) {
+    formMode = mode; disarm();
+    $("ath-who").hidden = true; $("ath-form").hidden = false;
+    $("ath-name").value = mode === "rename" ? cur().name : "";
+    $("ath-name").focus(); $("ath-name").select();
+  }
+  function closeForm() { formMode = null; $("ath-form").hidden = true; $("ath-who").hidden = false; }
+  $("ath").addEventListener("change", e => switchTo(e.target.value));
+  ["input", "change"].forEach(ev => document.querySelector(".inputs").addEventListener(ev, () => { delete cur().example; }));
+  $("ath-new").addEventListener("click", () => openForm("new"));
+  $("ath-rename").addEventListener("click", () => openForm("rename"));
+  $("ath-cancel").addEventListener("click", closeForm);
+  $("ath-name").addEventListener("keydown", e => { if (e.key === "Escape") closeForm(); });
+  $("ath-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const name = $("ath-name").value.trim().slice(0, 40);
+    if (formMode === "rename") {
+      if (name) { cur().name = name; delete cur().example; }
+      closeForm(); renderAthletes(); save();
+      return;
+    }
+    // A new athlete starts with empty times so nobody inherits another athlete's numbers
+    const a = cleanAthlete({ name }, db.list.length + 1);
+    db.list.push(a); closeForm(); switchTo(a.id);
+    flash(`Added ${a.name}. Enter their recent race.`);
+    $("r-time").focus();
+    if (navigator.storage?.persisted) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+  });
+  // Delete takes a second tap to confirm
+  let delTimer;
+  function disarm() {
+    clearTimeout(delTimer);
+    const b = $("ath-del"); delete b.dataset.armed; b.textContent = "Delete"; b.classList.remove("danger");
+  }
+  $("ath-del").addEventListener("click", () => {
+    const b = $("ath-del");
+    if (!b.dataset.armed) {
+      b.dataset.armed = "1"; b.textContent = "Tap again to delete"; b.classList.add("danger");
+      delTimer = setTimeout(disarm, 4000);
+      return;
+    }
+    const gone = cur().name;
+    db.list = db.list.filter(a => a.id !== db.current);
+    if (!db.list.length) db.list.push(cleanAthlete({}, 1));
+    switchTo([...db.list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }))[0].id);
+    flash(`Deleted ${gone}.`);
+  });
+
+  // Back up all athletes to a file, and restore from one
+  $("ath-export").addEventListener("click", async () => {
+    const n = db.list.length;
+    const json = JSON.stringify({ app: "pace-zones", version: 1, saved: new Date().toISOString(), athletes: db.list }, null, 2);
+    const name = `pace-zones-athletes-${isoDate(new Date())}.json`;
+    // On phones the share sheet is the way to save a file (Files, AirDrop, email); elsewhere download it
+    const file = typeof File === "function" ? new File([json], name, { type: "application/json" }) : null;
+    if (file && matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "Pace Zones athletes" }); flash(`Backed up ${n} athlete${n === 1 ? "" : "s"}.`); }
+      catch (e) { if (e.name !== "AbortError") flash("Couldn't share the backup file."); }
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    flash(`Backed up ${n} athlete${n === 1 ? "" : "s"}.`);
+  });
+  $("ath-import").addEventListener("click", () => $("ath-file").click());
+  $("ath-file").addEventListener("change", async e => {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    let list;
+    try { const data = JSON.parse(await f.text()); list = Array.isArray(data) ? data : data?.athletes; } catch (err) {}
+    list = Array.isArray(list) ? list.filter(a => a && typeof a === "object" && (a.r || a.g)).slice(0, 500) : [];
+    if (!list.length) { flash("That file isn't a Pace Zones backup."); return; }
+    let added = 0, updated = 0, first = null;
+    db.list = db.list.filter(a => !a.example);
+    for (const raw of list) {
+      const a = cleanAthlete(raw, db.list.length + 1), i = db.list.findIndex(x => x.id === a.id);
+      delete a.example; first = first || a.id;
+      if (i >= 0) { db.list[i] = a; updated++; } else { db.list.push(a); added++; }
+    }
+    switchTo(db.list.some(a => a.id === db.current) ? db.current : first);
+    flash(`Restored ${list.length} athlete${list.length === 1 ? "" : "s"}${updated ? ` (${added} new, ${updated} updated)` : ""}.`);
+  });
+
+  renderAthletes();
   render();
 })();
 </script>
