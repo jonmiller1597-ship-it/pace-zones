@@ -148,6 +148,17 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
 .zones td.p { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 15.5px; }
 .zones td.effort { color: var(--muted); font-size: 14px; }
 .zones tr.goalrow td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.gpace { display: block; font: 500 12.5px/1.3 var(--font-mono); color: var(--accent); margin-top: 3px; }
+
+/* Goal-pace session card */
+.gp-now { margin: 0; font-size: 15px; }
+.gp-now b { font-family: var(--font-mono); font-weight: 600; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.steps li { font: 500 13px/1 var(--font-mono); padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.steps li.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.fine { margin: 0; font-size: 13px; color: var(--muted); }
+.th-sub { display: block; font-weight: 400; letter-spacing: 0; font-size: 11.5px; }
+.tune { display: inline-block; font: 600 10px/1 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin-left: 6px; vertical-align: 1px; }
 
 .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px; }
 @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
@@ -171,6 +182,22 @@ footer p { margin: 0 0 6px; }
   .zname { font-size: 14px; }
   .zones td.effort { display: none; }
   .zones th.effort { display: none; }
+  /* Let the goal tag and goal-pace label wrap so the pace column stays on screen */
+  .zcell { white-space: normal; }
+  .zname, .ztag, .goal-tag { white-space: nowrap; }
+  .gp-sep { display: none; }
+  .gp-lbl { display: block; white-space: normal; font-size: 11.5px; }
+  /* Checkpoint table: up to five columns on a phone */
+  .small td, .small th { padding: 9px 7px; }
+  .small td:first-child, .small th:first-child { padding-left: 11px; }
+  .small td { font-size: 13px; }
+  .small thead th { white-space: normal; }
+  .tune { display: block; margin: 3px 0 0; }
+}
+@media (max-width: 400px) {
+  .equiv td, .equiv th { padding-left: 5px; padding-right: 5px; }
+  .equiv td:first-child, .equiv th:first-child { padding-left: 10px; }
+  .equiv td { font-size: 12px; }
 }
 </style>
 </head>
@@ -179,7 +206,7 @@ footer p { margin: 0 0 6px; }
   <header>
     <div>
       <h1>Pace Zone <span>Calculator</span></h1>
-      <p class="sub">Training paces from a recent race. Enter the goal race to see how far off it is today and whether the timeline is realistic. Race again to update the paces as fitness improves.</p>
+      <p class="sub">Training paces from a recent race. The goal race adds a goal pace to rehearse, a timeline check and checkpoint races along the way. Race again to update the paces as fitness improves.</p>
     </div>
     <div class="seg" role="group" aria-label="Pace units">
       <button type="button" data-unit="mi" aria-pressed="true">min / mi</button>
@@ -252,17 +279,26 @@ footer p { margin: 0 0 6px; }
     </div>
   </section>
 
+  <section class="section">
+    <div class="section-head">
+      <h2>Goal-pace sessions</h2>
+      <p>The one place to run goal pace. Sessions get longer, not faster, as race day nears.</p>
+    </div>
+    <div class="panel" id="gp"></div>
+  </section>
+
   <div class="two">
     <section class="section">
       <div class="section-head">
-        <h2>Equivalent race times</h2>
+        <h2>Race times and checkpoints</h2>
       </div>
       <div class="table-wrap">
-        <table class="small">
-          <thead><tr><th>Race</th><th>Today</th><th class="goalcol">Goal level</th></tr></thead>
+        <table class="small equiv">
+          <thead id="equiv-head"></thead>
           <tbody id="equiv"></tbody>
         </table>
       </div>
+      <p class="fine" id="cp-note" hidden></p>
     </section>
     <section class="section">
       <div class="section-head">
@@ -278,8 +314,10 @@ footer p { margin: 0 0 6px; }
   </div>
 
   <footer>
-    <p>How it works: every pace comes from the recent race, so the zones match current fitness. The goal race is used only for the summary: what the goal race would take today, how much faster the goal is, and whether the time to race day is realistic. "Goal level" race times are the equivalents of the goal time. A recent, all-out race on a flat course gives the best numbers.</p>
-    <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. The timeline check is a rule of thumb: up to about 0.3% faster per week is realistic for most trained runners, and over 0.5% is aggressive.</p>
+    <p>How it works: every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
+    <p>Timeline: the gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
+    <p>Goal-pace sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
+    <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. Marathon predictions from races shorter than a half tend to be optimistic, often by 10 minutes or more for runners on lower weekly mileage.</p>
   </footer>
 </div>
 
@@ -364,6 +402,7 @@ footer p { margin: 0 0 6px; }
     return h || forceH ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
   }
   const fmtRep = sec => sec < 100 ? Math.round(sec) + " s" : fmt(sec);
+  const fmtDay = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const unitLabel = () => state.unit === "400" ? "400 m" : state.unit;
   function fmtPace(spm) { // sec per meter
     if (state.unit === "400") return fmtRep(spm * 400);
@@ -429,7 +468,7 @@ footer p { margin: 0 0 6px; }
     if (!m || !t) { read.textContent = !m ? "Enter a distance." : "Enter a time."; return null; }
     const V = scoreOf(m, t);
     if (!isFinite(V) || V < 15 || V > 90) { read.textContent = "That time looks out of range for this distance."; return null; }
-    read.innerHTML = `<b>${fmt(t / m * MI)}</b> per mi · <b>${fmt(t / m * 1000)}</b> per km race pace`;
+    read.innerHTML = `<b>${fmt(t / m * MI)}</b> per mi · <b>${fmt(t / m * 1000)}</b> per km race pace · VDOT <b>${V.toFixed(1)}</b>`;
     return { m, t, V };
   }
 
@@ -443,87 +482,168 @@ footer p { margin: 0 0 6px; }
     if (days < 1) return { error: "The race date has passed. Pick a future date." };
     const totalWeeks = Math.ceil(days / 7);
     const buildWeeks = totalWeeks - Math.min(totalWeeks, goalM >= 40000 ? 3 : goalM >= 20000 ? 2 : 1);
-    return { days, buildDays: buildWeeks * 7, short: buildWeeks < 3 };
+    return { days, buildDays: buildWeeks * 7, short: buildWeeks < 3, taperWeeks: totalWeeks - buildWeeks };
+  }
+
+  // Where the goal stands against today, in Daniels VDOT points. Daniels raises VDOT by at most about one point
+  // every 4–6 weeks without a race to back it up, so that sets the verdict, and it scales with fitness level.
+  function assess(now, goal, P) {
+    const T0 = predict(goal.m, now.V), gainV = goal.V - now.V;
+    const A = { T0, gainV, pct: (T0 - goal.t) / T0 * 100 };
+    if (gainV <= 0) A.verdict = "ontarget";
+    else if (P.error) A.verdict = null;
+    else if (P.short) A.verdict = "short";
+    else {
+      A.wks = P.buildDays / 7; A.wpp = A.wks / gainV;
+      A.verdict = A.wpp >= 6 ? "realistic" : A.wpp >= 4 ? "ambitious" : "aggressive";
+    }
+    return A;
   }
 
   function render() {
-    const now = side("r"), goalIn = side("g");
-    const goalM = goalIn ? goalIn.m : meters("g");
+    const now = side("r"), goal = side("g");
+    const goalM = goal ? goal.m : meters("g");
     const P = goalM ? plan(goalM) : { error: "Enter a goal race." };
+    const A = now && goal ? assess(now, goal, P) : null;
     const note = $("note"); note.hidden = true;
 
     // Only add the countdown to a valid goal; otherwise leave the time error showing
-    if (goalIn && !P.error) $("g-read").innerHTML += ` · <b>${Math.floor(P.days / 7)}</b> wk <b>${P.days % 7}</b> d away`;
-    else if (goalIn) $("g-read").textContent = P.error;
+    if (goal && !P.error) $("g-read").innerHTML += ` · <b>${Math.floor(P.days / 7)}</b> wk <b>${P.days % 7}</b> d away`;
+    else if (goal) $("g-read").textContent = P.error;
 
     // summary
     ["s-pred", "s-goal", "s-gap"].forEach(id => $(id).textContent = "–");
     ["s-pred-n", "s-goal-n", "s-gap-n", "s-verdict-n"].forEach(id => $(id).innerHTML = "&nbsp;");
     $("s-pred-n").textContent = "Predicted from the recent race";
     const vEl = $("s-verdict"); vEl.className = "pill"; vEl.textContent = "–";
-    if (goalIn) {
-      $("s-goal").textContent = fmt(goalIn.t, goalIn.m >= 21000);
-      $("s-goal-n").textContent = `${fmt(goalIn.t / goalIn.m * MI)}/mi · ${fmt(goalIn.t / goalIn.m * 1000)}/km`;
+    if (goal) {
+      $("s-goal").textContent = fmt(goal.t, goal.m >= 21000);
+      $("s-goal-n").textContent = `${fmt(goal.t / goal.m * MI)}/mi · ${fmt(goal.t / goal.m * 1000)}/km`;
     }
-    if (now && goalIn) {
-      const T0 = predictFrom(goalIn.m, now), T1 = goalIn.t, gain = (T0 - T1) / T0;
-      $("s-pred").textContent = fmt(T0, goalIn.m >= 21000);
-      $("s-pred-n").textContent = `${fmt(T0 / goalIn.m * MI)}/mi · ${fmt(T0 / goalIn.m * 1000)}/km`;
-      if (gain <= 0) {
+    if (A) {
+      const long = goal.m >= 21000;
+      $("s-pred").textContent = fmt(A.T0, long);
+      $("s-pred-n").textContent = `${fmt(A.T0 / goal.m * MI)}/mi · ${fmt(A.T0 / goal.m * 1000)}/km`;
+      if (A.verdict === "ontarget") {
         $("s-gap").textContent = "None";
-        $("s-gap-n").textContent = `Already ${fmt(-gain * T0)} inside the goal`;
+        $("s-gap-n").textContent = `Already ${fmt(goal.t - A.T0)} inside the goal`;
         vEl.textContent = "On target"; vEl.classList.add("ok");
         $("s-verdict-n").textContent = "The goal is within current fitness";
       } else {
-        $("s-gap").textContent = "−" + fmt(T0 - T1);
-        $("s-gap-n").textContent = `${(gain * 100).toFixed(1)}% faster than today`;
-        if (!P.error) {
-          const wks = Math.max(P.buildDays, 1) / 7, rate = gain * 100 / wks;
-          const [label, cls] = P.short ? ["Not enough time", "bad"] : rate <= 0.3 ? ["Realistic", "ok"] : rate <= 0.5 ? ["Ambitious", "warn"] : ["Aggressive", "bad"];
-          vEl.textContent = label; vEl.classList.add(cls);
-          $("s-verdict-n").textContent = P.short ? "Under 3 weeks before the taper" : `${rate.toFixed(2)}% faster per week for ${Math.round(wks)} weeks`;
-          if (P.short) {
+        $("s-gap").textContent = "−" + fmt(A.T0 - goal.t);
+        $("s-gap-n").textContent = `${A.pct.toFixed(1)}% faster · +${A.gainV.toFixed(1)} VDOT`;
+        const V = { short: ["Not enough time", "bad"], realistic: ["Realistic", "ok"], ambitious: ["Ambitious", "warn"], aggressive: ["Aggressive", "bad"] }[A.verdict];
+        if (V) { vEl.textContent = V[0]; vEl.classList.add(V[1]); }
+        if (A.verdict === "short") {
+          $("s-verdict-n").textContent = "Under 3 weeks before the taper";
+          note.hidden = false;
+          note.textContent = "There's less than three weeks of build time, which isn't enough to change fitness much. Race by feel at current fitness.";
+        } else if (A.wks) {
+          $("s-verdict-n").textContent = `1 VDOT point every ${A.wpp.toFixed(1)} wk over ${Math.round(A.wks)} wk`;
+          if (A.verdict === "aggressive") {
             note.hidden = false;
-            note.textContent = "There's less than three weeks of build time, which isn't enough to change fitness much. Race by feel at current fitness.";
-          } else if (rate > 0.5) {
-            const realistic = T0 * (1 - 0.003 * wks);
-            note.hidden = false;
-            note.textContent = `This goal asks for ${rate.toFixed(2)}% improvement per week, which few runners sustain. A realistic target for this date is around ${fmt(realistic, goalIn.m >= 21000)}. Race again partway through the build to update the paces and check progress.`;
+            note.textContent = `This goal needs a VDOT point every ${A.wpp.toFixed(1)} weeks. Daniels' guideline is no more than one point every 4–6 weeks without a race to prove it. A realistic target for this date is around ${fmt(predict(goal.m, now.V + A.wks / 6), long)}. Train at current paces and race the checkpoints below to see how the goal holds up.`;
           }
         }
       }
     }
 
-    renderTables(now, goalIn);
+    renderTables(now, goal, A, P);
+    renderSessions(goal, A, P);
     save();
   }
 
+  // The goal-pace line under the goal race's row, labelled by how far off the goal is
+  const goalLine = (goal, A) => `<span class="gpace">goal ${fmtPace(goal.t / goal.m)}<span class="gp-sep"> · </span><span class="gp-lbl">${
+    A && A.verdict === "aggressive" ? "test pace, short reps" : A && A.verdict === "ontarget" ? "race pace" : "rehearsal pace"}</span></span>`;
+  const goalLabel = () => state.g.dist === "custom" ? `${state.g.cval} ${state.g.cunit}` : dist(state.g.dist).label;
+  const SHORT = { mile: "Mile", "5k": "5K", "10k": "10K", half: "Half", full: "Marathon" };
+  // Race to use as a tune-up for each goal: a half for the marathon, a 10K for the half, and so on
+  const tuneFor = m => m >= 40000 ? "half" : m >= 15000 ? "10k" : m >= 7500 ? "5k" : "mile";
 
-  function renderTables(now, goal) {
+  function renderTables(now, goal, A, P) {
     const goalRace = state.g.dist;
     $("z-unit").textContent = `Pace /${unitLabel()}`;
+    const cpNote = $("cp-note"); cpNote.hidden = true;
     if (!now) {
       $("zones").innerHTML = `<tr><td colspan="3" style="padding:22px 16px;color:var(--muted)">Enter a recent race result to see the paces.</td></tr>`;
-      $("equiv").innerHTML = ""; $("splits").innerHTML = "";
+      $("equiv-head").innerHTML = ""; $("equiv").innerHTML = ""; $("splits").innerHTML = "";
       return;
     }
     const Z = zonesOf(now);
-    $("zones").innerHTML = ZONES.map((z, i) => {
-      const isGoal = z.race && z.race === goalRace;
-      return `<tr class="${isGoal ? "goalrow" : ""}" style="--zc: var(${z.c})">
-        <td><div class="zcell"><i class="zbar"></i><span><span class="zname">${z.name}</span><span class="ztag">${z.tag}</span>${isGoal ? '<span class="goal-tag">Goal race</span>' : ""}</span></div></td>
+    const rows = ZONES.map((z, i) => ({ ...z, slow: Z[i][0], fast: Z[i][1], isGoal: !!goal && z.race === goalRace }));
+    // A goal distance without its own row (8K, 15K, custom…) gets one, slotted in by pace
+    if (goal && !rows.some(r => r.isGoal)) {
+      const p = A ? A.T0 / goal.m : predict(goal.m, now.V) / goal.m;
+      const at = rows.findIndex(r => r.fast < p);
+      rows.splice(at < 0 ? rows.length : at, 0, { name: goalLabel(), tag: "", c: "--accent", effort: "Goal race distance", slow: p, fast: p, isGoal: true });
+    }
+    $("zones").innerHTML = rows.map(z => `<tr class="${z.isGoal ? "goalrow" : ""}" style="--zc: var(${z.c})">
+        <td><div class="zcell"><i class="zbar"></i><span><span class="zname">${z.name}</span><span class="ztag">${z.tag}</span>${z.isGoal ? '<span class="goal-tag">Goal race</span>' : ""}</span></div></td>
         <td class="effort">${z.effort}</td>
-        <td class="p r">${fmtRange(Z[i][0], Z[i][1])}</td></tr>`;
-    }).join("");
+        <td class="p r">${fmtRange(z.slow, z.fast)}${z.isGoal ? goalLine(goal, A) : ""}</td></tr>`).join("");
 
+    // Checkpoints 6 and 3 weeks out, with the VDOT gain spread evenly across the build
+    const cps = [];
+    if (A && A.wks) for (const c of [6, 3]) {
+      const d = P.days - 7 * c;
+      if (d >= 14) cps.push({ c, V: now.V + A.gainV * Math.min(1, d / P.buildDays), date: fmtDay(new Date(today().getTime() + d * DAY)) });
+    }
+    const tune = goal ? tuneFor(goal.m) : null;
+    $("equiv-head").innerHTML = `<tr><th>Race</th><th>Today</th>${cps.map(c => `<th>${c.c} wk out<span class="th-sub">${c.date}</span></th>`).join("")}<th class="goalcol">Goal level</th></tr>`;
     $("equiv").innerHTML = CHECK.map(id => {
-      const d = dist(id), longish = d.m >= 21000;
-      return `<tr class="${id === goalRace ? "race" : ""}"><td><b>${d.label}</b></td><td>${fmt(predictFrom(d.m, now), longish)}</td>
-        <td class="goalcol">${goal ? fmt(predictFrom(d.m, goal), longish) : "–"}</td></tr>`;
+      const d = dist(id), long = d.m >= 21000;
+      return `<tr class="${id === goalRace ? "race" : ""}"><td><b>${SHORT[id]}${cps.length && id === tune ? '<span class="tune">Tune-up</span>' : ""}</b></td>
+        <td>${fmt(predict(d.m, now.V), long)}</td>${cps.map(c => `<td>${fmt(predict(d.m, c.V), long)}</td>`).join("")}
+        <td class="goalcol">${goal ? fmt(predict(d.m, goal.V), long) : "–"}</td></tr>`;
     }).join("");
+    if (cps.length) {
+      cpNote.hidden = false;
+      cpNote.textContent = `Checkpoints are what you'd race on those dates if you improve evenly toward the goal. Race a ${tune === "half" ? "half marathon" : tune === "mile" ? "mile or 3K" : SHORT[tune]} near one of them: hitting the target means you're on track, so enter it as your recent race to update the paces. Falling well short is the cue to adjust the goal.`;
+    }
 
     const mid = key => { const i = ZONES.findIndex(z => z.key === key); return (Z[i][0] + Z[i][1]) / 2; };
     $("splits").innerHTML = SPLITS.map(s => `<tr><td>${s.label}</td>${["thr", "10k", "5k", "mile"].map(key => `<td>${fmtRep(mid(key) * s.m)}</td>`).join("")}</tr>`).join("");
+  }
+
+  // Goal-pace sessions: the reps get longer at the same pace, not faster. Ladders follow McMillan (5K),
+  // Davis (10K peak), Pfitzinger (half and marathon); the short-race ladder and early 10K steps apply the same rule.
+  const len = (lo, hi) => {
+    const f = x => { if (state.unit !== "km") return String(x); const k = x * MI / 1000; return k >= 10 ? String(Math.round(k)) : k.toFixed(1); };
+    return `${f(lo)}${hi ? "–" + f(hi) : ""} ${state.unit === "km" ? "km" : "mi"}`;
+  };
+  function sessionsFor(m) {
+    if (m < 4000) return { steps: ["8–10 × 200 m", "6 × 300 m", "5 × 400 m"], how: "with full recovery", track: true };
+    if (m < 7500) return { steps: ["10–12 × 400 m", "8 × 600 m", "6 × 800 m", "5 × 1000 m"], how: "with jog recoveries", track: true };
+    if (m < 16000) return { steps: ["6–8 × 1 km", "5 × 1.5 km", "4 × 2 km"], how: "with 3-minute jog recoveries", track: true };
+    if (m < 30000) return { steps: [3, 4, 5].map(n => `${n} × ${len(2)}`), how: "with short jog recoveries",
+      alt: `or run the last ${len(4, 6)} of a ${len(15, 17)} long run at goal pace` };
+    return { steps: [8, 10, 12, 14].map(n => len(n)), how: "inside a long run",
+      alt: `or a goal-pace tempo run that builds from ${len(5)} to ${len(10)}, as the Hansons do` };
+  }
+
+  function renderSessions(goal, A, P) {
+    const el = $("gp");
+    if (!goal || P.error) { el.innerHTML = `<p class="fine">Enter a goal race, time and date to get goal-pace sessions.</p>`; return; }
+    const S = sessionsFor(goal.m), n = S.steps.length, gp = goal.t / goal.m;
+    const wkOut = P.days / 7, start = 10, peakAt = P.taperWeeks;
+    let on, lead, early = false;
+    if (wkOut > start) {
+      on = 0; early = true;
+      lead = `Goal-pace work builds over the last 8–10 weeks. Until then, train the zones above. One short session every 2–3 weeks keeps the pace familiar:`;
+    } else if (wkOut <= peakAt) {
+      on = Math.max(0, Math.floor((n - 1) / 2));
+      lead = `Taper: one shorter goal-pace session keeps you sharp without new fatigue:`;
+    } else {
+      on = Math.min(n - 1, Math.round((start - wkOut) / (start - peakAt) * (n - 1)));
+      lead = on === n - 1 ? `Dress rehearsal, the longest goal-pace session of the block:` : `This stage of the block, with sessions 1–2 weeks apart:`;
+    }
+    const pace = state.unit === "400" ? `${fmtPace(gp)} per 400 m` : `${fmtPace(gp)}/${state.unit}${S.track ? ` (400 m in ${fmtRep(gp * 400)})` : ""}`;
+    const aggressive = A && A.verdict === "aggressive";
+    el.innerHTML = `<p class="gp-now">${lead} <b>${S.steps[on]}</b> at goal pace <b>${pace}</b> ${S.how}${S.alt && !early ? `, ${S.alt}` : ""}.</p>
+      <ol class="steps" aria-label="Goal-pace progression">${S.steps.map((x, i) => `<li class="${i === on ? "on" : ""}">${x}</li>`).join("")}</ol>
+      ${aggressive ? `<p class="fine">This goal is aggressive, so for the first 4–5 weeks of these sessions use today's ${/^[A-Z][a-z]/.test(goalLabel()) ? goalLabel().toLowerCase() : goalLabel()} pace (${fmtPace(A.T0 / goal.m)}) and move to goal pace once they feel controlled, as Hansons coach Luke Humphrey advises.</p>` : ""}
+      <p class="fine">Progress by length, never by pace. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>`;
   }
 
   // wire up
