@@ -1058,8 +1058,14 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     el.textContent = text; clearTimeout(msgTimer);
     msgTimer = setTimeout(() => { el.textContent = "Saved on this device."; }, 5000);
   }
+  // Athletes sort by last name: the last word with a letter in it, skipping Jr., Sr., II and the like,
+  // then by full name ("Athlete 1" and "Sam" sort under Athlete and Sam)
+  const SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
+  const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+  const lastName = name => { const w = name.split(/\s+/).filter(x => /\p{L}/u.test(x) && !SUFFIX.test(x)); return w.length ? w[w.length - 1] : name; };
+  const byLastName = (a, b) => collator.compare(lastName(a.name), lastName(b.name)) || collator.compare(a.name, b.name);
   function renderAthletes() {
-    const sorted = [...db.list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+    const sorted = [...db.list].sort(byLastName);
     $("ath").replaceChildren(...sorted.map(a => new Option(a.name, a.id)));
     $("ath").value = db.current;
   }
@@ -1114,7 +1120,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     const gone = cur().name;
     db.list = db.list.filter(a => a.id !== db.current);
     if (!db.list.length) db.list.push(cleanAthlete({}, 1));
-    switchTo([...db.list].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }))[0].id);
+    switchTo([...db.list].sort(byLastName)[0].id);
     flash(`Deleted ${gone}.`);
   });
 
