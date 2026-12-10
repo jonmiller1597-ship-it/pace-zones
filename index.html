@@ -120,6 +120,12 @@ select, input[type="text"], input[type="number"], input[type="date"] {
   border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; width: 100%; min-width: 0;
 }
 input[type="date"] { min-height: 42px; }
+/* iOS Safari draws date fields as a native menu button and gives the value a lopsided margin
+   (4px left, 24px right, for an arrow it never shows). Flatten it so the date lines up like the other fields. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; text-align: left; }
+}
+input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
 input[type="text"] { font-family: var(--font-mono); }
 input.bad { border-color: var(--bad); }
 .custom { display: flex; gap: 8px; align-items: center; }
