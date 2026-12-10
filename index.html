@@ -33,6 +33,7 @@
   --ok: #2f7a55; --ok-bg: #e4f1ea;
   --warn: #8a5300; --warn-bg: #fdf1dc;
   --bad: #a8321f; --bad-bg: #fbe6e1;
+  --race: #257de0; --tt: #f47230;
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-body: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -46,6 +47,7 @@
     --ok: #74cf9f; --ok-bg: #1d3329;
     --warn: #f0c070; --warn-bg: #2f2512;
     --bad: #f39a89; --bad-bg: #3a1d18;
+    --race: #338ced; --tt: #e76624;
     color-scheme: dark;
   }
 }
@@ -57,6 +59,7 @@
   --ok: #74cf9f; --ok-bg: #1d3329;
   --warn: #f0c070; --warn-bg: #2f2512;
   --bad: #f39a89; --bad-bg: #3a1d18;
+    --race: #338ced; --tt: #e76624;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -120,6 +123,12 @@ select, input[type="text"], input[type="number"], input[type="date"] {
   border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; width: 100%; min-width: 0;
 }
 input[type="date"] { min-height: 42px; }
+/* iOS Safari draws date fields as a native menu button and gives the value a lopsided margin
+   (4px left, 24px right, for an arrow it never shows). Flatten it so the date lines up like the other fields. */
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] { -webkit-appearance: none; appearance: none; display: flex; align-items: center; text-align: left; }
+}
+input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: left; }
 input[type="text"] { font-family: var(--font-mono); }
 input.bad { border-color: var(--bad); }
 .custom { display: flex; gap: 8px; align-items: center; }
@@ -187,8 +196,65 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
 .small tr.race td { background: var(--accent-soft); }
 .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
 
-footer { color: var(--muted); font-size: 13px; max-width: 80ch; }
-footer p { margin: 0 0 6px; }
+/* Progress: log form, chart and effort table */
+.log-fields { display: grid; grid-template-columns: 1.15fr 1fr 1.2fr 1fr 1.7fr; gap: 10px; }
+.log-fields .l-note input { font-family: var(--font-body); }
+@media (max-width: 760px) { .log-fields { grid-template-columns: 1fr 1fr; } .log-fields .l-note { grid-column: 1 / -1; } }
+.log-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.fine.err { color: var(--bad); }
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+.chart-head h3 { margin: 0; font: 600 15px/1.3 var(--font-body); }
+.chart-head h3 span { font-weight: 400; color: var(--muted); font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: 18px; height: 12px; overflow: visible; }
+.chart { position: relative; }
+.chart svg.plot { display: block; width: 100%; height: auto; overflow: visible; touch-action: manipulation; }
+.chart .grid, .chart .axis { stroke: var(--line); stroke-width: 1; }
+.chart text { font: 500 11.5px var(--font-mono); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart text.lbl { font-weight: 600; font-size: 12px; fill: var(--ink); }
+.chart .goal { stroke: var(--accent); stroke-width: 1.5; }
+.chart .path { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.chart .conn { fill: none; stroke: var(--muted); stroke-opacity: 0.35; stroke-width: 1.5; stroke-linejoin: round; }
+.chart .today { stroke: var(--muted); stroke-opacity: 0.45; stroke-width: 1; }
+.chart .pt { cursor: pointer; outline: none; }
+.chart .pt .mk { transition: transform 0.12s; transform-box: fill-box; transform-origin: center; }
+.chart .pt:hover .mk, .chart .pt:focus-visible .mk, .chart .pt.on .mk { transform: scale(1.35); }
+.chart .pt:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
+.tip { position: absolute; z-index: 2; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.14); font-size: 12.5px; line-height: 1.4; color: var(--muted); width: max-content; max-width: 230px; }
+.tip b { display: block; color: var(--ink); font: 600 15px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tip span { display: block; }
+.log td { vertical-align: middle; }
+.log th.r, .log td.r { text-align: right; }
+.log .l-d { white-space: nowrap; }
+.log .l-d span, .log .l-sub, .log .l-q span { display: block; font-size: 12px; color: var(--muted); }
+.log .l-name { display: flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
+.log .key { width: 12px; height: 12px; flex: none; overflow: visible; }
+.log .l-t, .log .l-q { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+.log .l-t { margin-left: 4px; }
+.log .l-paces { color: var(--accent); font-weight: 600; }
+.log .l-acts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 12.5px; }
+.log .l-acts .link { padding: 3px 0; }
+.log .l-acts .link.danger { color: var(--bad); font-weight: 600; }
+
+/* About: the notes on method and storage, folded away until opened */
+.about { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.about summary {
+  list-style: none; cursor: pointer; padding: 15px 18px; border-radius: 10px;
+  font: 600 12.5px/1.2 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.about summary::-webkit-details-marker { display: none; }
+.about summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform 0.15s; }
+.about[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.about summary:hover { color: var(--ink); }
+.about summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.about-body { padding: 0 18px 18px; color: var(--muted); font-size: 13.5px; max-width: 82ch; }
+.about-body h3 { font: 600 14px/1.3 var(--font-body); color: var(--ink); margin: 16px 0 4px; }
+.about-body h3:first-child { margin-top: 0; }
+.about-body p { margin: 0; }
 
 @media (max-width: 640px) {
   body { padding-top: calc(16px + env(safe-area-inset-top, 0px)); }
@@ -221,7 +287,7 @@ footer p { margin: 0 0 6px; }
   <header>
     <div>
       <h1>Pace Zone <span>Calculator</span></h1>
-      <p class="sub">Training paces from a recent race. The goal race adds a goal pace to rehearse, a timeline check and checkpoint races along the way. Race again to update the paces as fitness improves.</p>
+      <p class="sub">Training paces from a recent race. The goal race adds a goal pace to rehearse, a timeline check and checkpoint races along the way. Log races and time trials to track progress; each new result can update the paces.</p>
     </div>
     <div class="seg" role="group" aria-label="Pace units">
       <button type="button" data-unit="mi" aria-pressed="true">min / mi</button>
@@ -350,13 +416,71 @@ footer p { margin: 0 0 6px; }
     </section>
   </div>
 
-  <footer>
-    <p>Athletes: each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
-    <p>How it works: every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
-    <p>Timeline: the gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
-    <p>Goal-pace sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
-    <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. Marathon predictions from races shorter than a half tend to be optimistic, often by 10 minutes or more for runners on lower weekly mileage.</p>
-  </footer>
+  <section class="section" id="progress">
+    <div class="section-head">
+      <h2>Progress</h2>
+      <p>Every race and time trial for this athlete, compared on the goal distance.</p>
+    </div>
+    <div class="panel">
+      <form id="log-form" novalidate>
+        <div class="log-fields">
+          <div class="field"><label for="l-date">Date</label><input id="l-date" type="date"></div>
+          <div class="field"><label for="l-kind">Type</label><select id="l-kind"><option value="race">Race</option><option value="tt">Time trial</option></select></div>
+          <div class="field"><label for="l-dist">Distance</label><select id="l-dist"></select></div>
+          <div class="field"><label for="l-time">Time</label><input id="l-time" type="text" inputmode="numeric" placeholder="h:mm:ss" autocomplete="off"></div>
+          <div class="field l-note"><label for="l-note">Note (optional)</label><input id="l-note" type="text" maxlength="60" placeholder="Race name, course, conditions" autocomplete="off"></div>
+        </div>
+        <div class="custom" id="l-custom" hidden style="margin-top:10px">
+          <input id="l-cval" type="number" min="0.4" step="0.01" placeholder="Distance" aria-label="Custom effort distance">
+          <select id="l-cunit" aria-label="Custom effort distance unit"><option value="km">km</option><option value="mi">mi</option></select>
+        </div>
+        <div class="log-actions" style="margin-top:12px">
+          <label class="check"><input type="checkbox" id="l-use" checked>Update training paces from this effort</label>
+          <button type="submit" class="btn primary">Log effort</button>
+        </div>
+        <p class="fine" id="l-msg" role="status" style="margin-top:8px"></p>
+      </form>
+    </div>
+    <div class="panel" id="chart-card">
+      <div class="chart-head">
+        <h3><span id="chart-title">Half marathon equivalent of each effort</span> <span>· faster is higher</span></h3>
+        <div class="legend" id="legend">
+          <span><svg viewBox="-9 -6 18 12" aria-hidden="true"><circle r="4.5" fill="var(--race)"/></svg>Race</span>
+          <span><svg viewBox="-9 -6 18 12" aria-hidden="true"><path d="M0,-5.5 L5.5,0 L0,5.5 L-5.5,0Z" fill="var(--tt)"/></svg>Time trial</span>
+          <span id="lg-goal"><svg viewBox="0 -6 18 12" aria-hidden="true"><line x1="0" x2="18" stroke="var(--accent)" stroke-width="2"/></svg>Goal</span>
+          <span id="lg-path"><svg viewBox="0 -6 18 12" aria-hidden="true"><line x1="0" x2="18" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3"/></svg>Target path</span>
+        </div>
+      </div>
+      <p class="fine" id="prog-stats"></p>
+      <div class="chart" id="chart-wrap"><div id="chart"></div><div class="tip" id="tip" hidden></div></div>
+      <p class="fine" id="prog-empty" hidden></p>
+      <p class="fine" id="chart-note"></p>
+    </div>
+    <div class="table-wrap" id="log-table">
+      <table class="log">
+        <thead><tr><th>Date</th><th>Effort</th><th class="r" id="log-eq-h">Equiv.</th></tr></thead>
+        <tbody id="log-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="about" id="about">
+    <summary>About</summary>
+    <div class="about-body">
+      <h3>Athletes</h3>
+      <p>Each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
+      <h3>How it works</h3>
+      <p>Every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
+      <h3>Timeline check</h3>
+      <p>The gap between today and the goal is measured in VDOT points. Daniels' guideline is to raise VDOT by no more than about one point every 4–6 weeks without a race to back it up, so one point per 6 or more weeks of build is realistic, one per 4–6 weeks is ambitious, and faster is aggressive. The taper (1–3 weeks, by distance) doesn't count as build time. Checkpoints spread the gain evenly across the build; real progress is rarely that even, so treat them as prompts to race and update the paces.</p>
+      <h3>Goal-pace sessions</h3>
+      <p>Sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
+      <h3>Progress</h3>
+      <p>Each logged race or time trial is scored as a VDOT and converted to the goal distance, so a 5K, a 10K and a half can sit on one chart. The goal line is the goal time; the dashed target path runs from today's fitness to the goal by the start of the taper, the same even path the checkpoints use. Time trials run alone tend to be slower than races: a small study of 10K runners found races about 2% faster than solo time trials, so compare time trials with time trials where you can. Logging an effort can also update the training paces, which is on by default for the newest effort.</p>
+      <h3>Race paces and zones</h3>
+      <p>Race paces use Daniels' race-equivalence tables. Threshold runs from halfway between 10K and half marathon pace out to half marathon pace. Steady is 8–13% slower than marathon pace and easy is 20–32% slower. Marathon predictions from races shorter than a half tend to be optimistic, often by 10 minutes or more for runners on lower weekly mileage.</p>
+    </div>
+  </details>
 </div>
 
 <script>
@@ -418,10 +542,10 @@ footer p { margin: 0 0 6px; }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   function cleanSide(s, isGoal) {
     s = s && typeof s === "object" ? s : {};
-    const str = v => typeof v === "string" || typeof v === "number" ? String(v).slice(0, 12) : "";
+    const str = (v, re) => (typeof v === "string" || typeof v === "number") && re.test(String(v)) ? String(v) : "";
     const out = {
       dist: DISTANCES.some(d => d.id === s.dist) ? s.dist : isGoal ? "half" : "5k",
-      time: str(s.time), cval: str(s.cval), cunit: s.cunit === "mi" ? "mi" : "km"
+      time: str(s.time, /^[\d:.]{0,10}$/), cval: str(s.cval, /^\d{0,4}(?:\.\d{0,3})?$/), cunit: s.cunit === "mi" ? "mi" : "km"
     };
     if (isGoal) out.date = /^\d{4}-\d{2}-\d{2}$/.test(s.date) ? s.date : defaultDate();
     return out;
@@ -429,9 +553,20 @@ footer p { margin: 0 0 6px; }
   const cleanAthlete = (a, n) => ({
     id: typeof a.id === "string" && /^[\w-]{1,40}$/.test(a.id) ? a.id : uid(),
     name: String(a.name ?? "").trim().slice(0, 40) || `Athlete ${n || 1}`,
-    r: cleanSide(a.r, false), g: cleanSide(a.g, true),
+    r: cleanSide(a.r, false), g: cleanSide(a.g, true), log: cleanLog(a.log),
     ...(a.example === true ? { example: true } : {})
   });
+  // A logged race or time trial: date, type, distance, time and an optional note
+  function cleanLog(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(e => e && typeof e === "object").slice(0, 1000).map(e => ({
+      id: typeof e.id === "string" && /^[\w-]{1,40}$/.test(e.id) ? e.id : uid(),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : isoDate(today()),
+      kind: e.kind === "tt" ? "tt" : "race",
+      ...cleanSide(e, false),
+      note: typeof e.note === "string" ? e.note.trim().slice(0, 60) : ""
+    }));
+  }
   function loadDb() {
     try {
       const db = JSON.parse(localStorage.getItem(KEY));
@@ -525,11 +660,11 @@ footer p { margin: 0 0 6px; }
     el.dataset.digits = el.value.replace(/\D/g, "");
   }
 
-  function meters(side) {
-    const s = state[side];
+  function metersOf(s) {
     if (s.dist === "custom") { const v = parseFloat(s.cval); return v > 0 ? v * (s.cunit === "mi" ? MI : 1000) : null; }
     return dist(s.dist).m;
   }
+  const meters = side => metersOf(state[side]);
 
   function side(prefix) {
     const m = meters(prefix);
@@ -623,6 +758,7 @@ footer p { margin: 0 0 6px; }
 
     renderTables(now, goal, A, P);
     renderSessions(goal, A, P);
+    renderProgress(goal, A, P);
     save();
   }
 
@@ -719,6 +855,164 @@ footer p { margin: 0 0 6px; }
       <p class="fine">Progress by length, never by pace. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>`;
   }
 
+  // Progress: each logged effort is scored as a VDOT and shown as its equivalent time at the goal distance
+  const parseDay = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+  const fmtDate = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() !== today().getFullYear() ? { year: "numeric" } : {}) });
+  const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const effortName = e => e.dist === "custom" ? `${e.cval} ${e.cunit}` : dist(e.dist).label;
+  const KIND = { race: "Race", tt: "Time trial" };
+  // Races are blue circles, time trials orange diamonds: shape backs up colour
+  const marker = (kind, r) => kind === "tt"
+    ? `<path class="mk" d="M0,${-r - 1.5} L${r + 1.5},0 L0,${r + 1.5} L${-r - 1.5},0Z" fill="var(--tt)" stroke="var(--surface)" stroke-width="2"/>`
+    : `<circle class="mk" r="${r}" fill="var(--race)" stroke="var(--surface)" stroke-width="2"/>`;
+  function scoredLog() {
+    return cur().log.map(e => {
+      const m = metersOf(e), t = m ? parseTime(e.time, m) : null, V = t > 0 ? scoreOf(m, t) : NaN;
+      return { e, m, t, V, ok: isFinite(V) && V >= 15 && V <= 90, d: parseDay(e.date) };
+    }).sort((a, b) => b.d - a.d || (b.e.id > a.e.id ? 1 : -1)); // newest first
+  }
+  const setsPaces = r => r.ok && state.r.dist === r.e.dist && metersOf(state.r) === r.m && parseTime(state.r.time, r.m) === r.t;
+
+  let armedId = null, armTimer, chartArgs = null;
+  function renderProgress(goal, A, P) {
+    armedId = null; clearTimeout(armTimer);
+    const rows = scoredLog(), pts = rows.filter(r => r.ok);
+    const gm = meters("g"), M = gm || 5000, long = M >= 21000;
+    const label = gm ? goalLabel() : "5K", short = gm ? SHORT[state.g.dist] || label : "5K";
+    $("log-table").hidden = !rows.length;
+    $("chart-wrap").hidden = !pts.length;
+    $("legend").hidden = !pts.length;
+    $("prog-empty").hidden = !!pts.length;
+    $("prog-empty").textContent = rows.length ? "None of the logged efforts has a usable time." : `No races or time trials logged for ${cur().name} yet. Log one above and it appears here.`;
+    $("chart-title").textContent = `${label} equivalent of each effort`;
+    $("log-eq-h").textContent = `${short} equiv.`;
+
+    $("log-rows").innerHTML = rows.map(r => {
+      const e = r.e, paces = setsPaces(r);
+      return `<tr>
+        <td class="l-d">${esc(fmtDay(r.d))}<span>${r.d.getFullYear()}</span></td>
+        <td><span class="l-name"><svg class="key" viewBox="-7 -7 14 14" aria-hidden="true">${marker(e.kind, 4)}</svg>${esc(SHORT[e.dist] || effortName(e))}<span class="l-t">${r.ok ? fmt(r.t, r.t >= 3600) : esc(e.time || "–")}</span></span>
+          <span class="l-sub">${KIND[e.kind]}${paces ? ' · <span class="l-paces">sets paces</span>' : ""}${e.note ? " · " + esc(e.note) : ""}</span>
+          <span class="l-acts">${r.ok && !paces ? `<button type="button" class="link" data-act="use" data-id="${esc(e.id)}">Set paces</button>` : ""}<button type="button" class="link" data-act="del" data-id="${esc(e.id)}" aria-label="Delete ${esc(`${KIND[e.kind]}, ${effortName(e)}, ${fmtDate(r.d)}`)}">Delete</button></span></td>
+        <td class="l-q r">${r.ok ? fmt(predict(M, r.V), long) : "–"}<span>${r.ok ? "VDOT " + r.V.toFixed(1) : "Check the time"}</span></td>
+      </tr>`;
+    }).join("");
+
+    // Stats line and caveats
+    if (pts.length) {
+      const last = pts[0], first = pts[pts.length - 1], best = pts.reduce((a, b) => b.V > a.V ? b : a);
+      const parts = [`${pts.length} ${pts.length === 1 ? "effort" : "efforts"}`, `latest VDOT ${last.V.toFixed(1)} (${fmtDate(last.d)})`];
+      if (pts.length > 1) {
+        const dv = last.V - first.V;
+        parts.push(`${dv >= 0 ? "+" : "−"}${Math.abs(dv).toFixed(1)} since ${fmtDate(first.d)}`);
+        parts.push(`best ${best.V.toFixed(1)}: ${effortName(best.e)} ${KIND[best.e.kind].toLowerCase()}, ${fmtDate(best.d)}`);
+      }
+      $("prog-stats").textContent = parts.join(" · ");
+    } else $("prog-stats").textContent = "";
+    const notes = [];
+    const path = !!(goal && A && A.gainV > 0 && !P.error);
+    if (pts.length && path) notes.push("The dashed target path is the even route from today's fitness to the goal by the start of the taper, as in the checkpoints.");
+    if (pts.some(r => r.e.kind === "tt")) notes.push("Solo time trials tend to run about 2% slower than races, so compare like with like.");
+    if (M >= 40000 && pts.some(r => r.m < 21000)) notes.push("Marathon equivalents from races shorter than a half are usually optimistic.");
+    $("chart-note").textContent = notes.join(" ");
+    $("lg-goal").hidden = !goal;
+    $("lg-path").hidden = !path;
+
+    chartArgs = pts.length ? { pts, M, long, goal, A, P, path, short } : null;
+    drawChart();
+  }
+
+  function drawChart() {
+    const box = $("chart"), tip = $("tip");
+    tip.hidden = true;
+    if (!chartArgs || !box.clientWidth) { box.innerHTML = ""; return; }
+    const { pts, M, long, goal, A, P, path, short } = chartArgs;
+    const W = Math.round(box.clientWidth), H = W < 520 ? 230 : 290;
+    const mg = { l: long ? 58 : 46, r: 14, t: 18, b: 26 };
+    const now = today().getTime();
+    const S = pts.map(p => ({ x: p.d.getTime(), y: predict(M, p.V), p }));
+    const raceX = P.error ? null : now + P.days * DAY;
+    const line = path ? [[now, A.T0], [now + P.buildDays * DAY, goal.t], [raceX, goal.t]] : null;
+
+    // Domains: dates from the first effort (or today) to race day; times with faster at the top
+    let x0 = Math.min(now, ...S.map(s => s.x)), x1 = Math.max(now, raceX ?? now, ...S.map(s => s.x));
+    if (x1 - x0 < 28 * DAY) { const c = (x0 + x1) / 2; x0 = c - 14 * DAY; x1 = c + 14 * DAY; }
+    const xp = Math.max(3 * DAY, (x1 - x0) * 0.04); x0 -= xp; x1 += xp;
+    const ys = S.map(s => s.y).concat(goal ? [goal.t] : [], line ? [A.T0] : []);
+    let y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (y1 - y0 < 20) { y0 -= 10; y1 += 10; }
+    const yp = (y1 - y0) * 0.12; y0 -= yp; y1 += yp;
+    const X = x => +(mg.l + (x - x0) / (x1 - x0) * (W - mg.l - mg.r)).toFixed(1);
+    const Y = y => +(mg.t + (y - y0) / (y1 - y0) * (H - mg.t - mg.b)).toFixed(1);
+
+    const step = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200].find(v => (y1 - y0) / v <= 4.5) || 7200;
+    const yt = []; for (let v = Math.ceil(y0 / step) * step; v <= y1; v += step) yt.push(v);
+    const maxT = Math.max(2, Math.floor((W - mg.l - mg.r) / 66)), xt = [];
+    const d0 = new Date(x0), d1 = new Date(x1);
+    const months = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth();
+    let monthly = months >= 2;
+    if (monthly) {
+      const k = [1, 2, 3, 4, 6, 12, 24].find(k => months / k <= maxT) || 24;
+      for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d.getTime() <= x1; d = new Date(d.getFullYear(), d.getMonth() + k, 1)) xt.push(d);
+    } else {
+      const k = Math.max(1, Math.ceil((x1 - x0) / DAY / 7 / maxT));
+      for (let t = x0 + 2 * DAY; t <= x1 - DAY; t += 7 * k * DAY) xt.push(new Date(t));
+    }
+    let prevYear = null;
+    const xlab = d => {
+      if (!monthly) return fmtDay(d);
+      const m = d.toLocaleDateString(undefined, { month: "short" }), yr = d.getFullYear();
+      const out = prevYear === null || yr !== prevYear ? `${m} ’${String(yr).slice(2)}` : m;
+      prevYear = yr; return out;
+    };
+
+    let g = `<line class="axis" x1="${mg.l}" x2="${W - mg.r}" y1="${H - mg.b}" y2="${H - mg.b}"/>`;
+    g += yt.map(v => `<line class="grid" x1="${mg.l}" x2="${W - mg.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${mg.l - 8}" y="${Y(v)}" dy="0.32em" text-anchor="end">${fmt(v, long)}</text>`).join("");
+    g += xt.map(d => { const x = X(d.getTime()), a = x < mg.l + 24 ? "start" : x > W - mg.r - 24 ? "end" : "middle";
+      return `<text x="${x}" y="${H - 7}" text-anchor="${a}">${esc(xlab(d))}</text>`; }).join("");
+    g += `<line class="today" x1="${X(now)}" x2="${X(now)}" y1="${mg.t}" y2="${H - mg.b}"/><text x="${X(now)}" y="${mg.t - 6}" text-anchor="${X(now) > W - 40 ? "end" : "middle"}">Today</text>`;
+    if (goal) g += `<line class="goal" x1="${mg.l}" x2="${W - mg.r}" y1="${Y(goal.t)}" y2="${Y(goal.t)}"/><text class="lbl" x="${W - mg.r}" y="${Y(goal.t) - 7}" text-anchor="end">Goal ${fmt(goal.t, long)}</text>`;
+    if (line) g += `<polyline class="path" points="${line.map(([x, y]) => `${X(x)},${Y(y)}`).join(" ")}"/>`;
+    if (raceX && goal) g += `<circle cx="${X(raceX)}" cy="${Y(goal.t)}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+    const asc = [...S].sort((a, b) => a.x - b.x);
+    if (asc.length > 1) g += `<polyline class="conn" points="${asc.map(s => `${X(s.x)},${Y(s.y)}`).join(" ")}"/>`;
+    g += S.map((s, i) => {
+      const e = s.p.e;
+      const lab = `${KIND[e.kind]}, ${effortName(e)} in ${fmt(s.p.t, s.p.t >= 3600)} on ${fmtDate(s.p.d)}: ${fmt(s.y, long)} ${short} equivalent, VDOT ${s.p.V.toFixed(1)}`;
+      return `<g class="pt" data-i="${i}" tabindex="0" role="img" aria-label="${esc(lab)}" transform="translate(${X(s.x)},${Y(s.y)})"><circle class="hit" r="13" fill="transparent"/>${marker(e.kind, 5)}</g>`;
+    }).join("");
+    // Label only the newest effort, above and to the left, clear of the target path that leaves it to the right
+    const n = S[0], nx = X(n.x), left = nx > mg.l + 70;
+    g += `<text class="lbl" x="${left ? nx - 8 : nx + 8}" y="${Y(n.y) - 10}" text-anchor="${left ? "end" : "start"}">${fmt(n.y, long)}</text>`;
+
+    box.innerHTML = `<svg class="plot" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc($("chart-title").textContent)}">${g}</svg>`;
+
+    const show = el => {
+      const s = S[+el.dataset.i], e = s.p.e;
+      box.querySelectorAll(".pt.on").forEach(x => x.classList.remove("on")); el.classList.add("on");
+      const lines = [`${short} equivalent · VDOT ${s.p.V.toFixed(1)}`, `${effortName(e)} ${KIND[e.kind].toLowerCase()} in ${fmt(s.p.t, s.p.t >= 3600)}`, fmtDate(s.p.d)];
+      if (e.note) lines.push(e.note);
+      const b = document.createElement("b"); b.textContent = fmt(s.y, long);
+      tip.replaceChildren(b, ...lines.map(t => { const sp = document.createElement("span"); sp.textContent = t; return sp; }));
+      tip.hidden = false;
+      const k = box.clientWidth / W, px = X(s.x) * k, py = Y(s.y) * k;
+      const left = Math.min(Math.max(0, px + 14), box.clientWidth - tip.offsetWidth);
+      const top = py - tip.offsetHeight - 12 >= 0 ? py - tip.offsetHeight - 12 : py + 16;
+      tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+    };
+    const hide = () => { tip.hidden = true; box.querySelectorAll(".pt.on").forEach(x => x.classList.remove("on")); };
+    box.querySelectorAll(".pt").forEach(el => {
+      el.addEventListener("pointerenter", () => show(el));
+      el.addEventListener("pointerdown", () => show(el));
+      el.addEventListener("focus", () => show(el));
+      el.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") hide(); });
+      el.addEventListener("blur", hide);
+    });
+  }
+  document.addEventListener("pointerdown", e => { if (!e.target.closest?.(".pt")) { $("tip").hidden = true; document.querySelectorAll(".pt.on").forEach(x => x.classList.remove("on")); } });
+  let chartW = 0;
+  if (window.ResizeObserver) new ResizeObserver(() => { const w = $("chart").clientWidth; if (w && w !== chartW) { chartW = w; drawChart(); } }).observe($("chart"));
+
   // wire up
   function fillSelect(id, val) {
     const el = $(id);
@@ -773,6 +1067,7 @@ footer p { margin: 0 0 6px; }
     db.current = id;
     const a = cur(); state.r = a.r; state.g = a.g;
     disarm(); fillInputs(); renderAthletes(); render();
+    $("l-msg").textContent = ""; syncUse();
   }
   let formMode = null;
   function openForm(mode) {
@@ -861,8 +1156,69 @@ footer p { margin: 0 0 6px; }
     flash(`Restored ${list.length} athlete${list.length === 1 ? "" : "s"}${updated ? ` (${added} new, ${updated} updated)` : ""}.`);
   });
 
+  // Log form
+  const logDraft = () => ({ dist: $("l-dist").value, time: $("l-time").value.trim(), cval: $("l-cval").value, cunit: $("l-cunit").value });
+  // Updating the paces is the default only for the newest effort, so back-filling old races leaves them alone
+  function syncUse() {
+    const d = $("l-date").value, latest = cur().log.reduce((a, e) => e.date > a ? e.date : a, "");
+    $("l-use").checked = !!d && d >= latest;
+  }
+  const useForPaces = e => { Object.assign(state.r, { dist: e.dist, time: e.time, cval: e.cval, cunit: e.cunit }); fillInputs(); };
+  fillSelect("l-dist", "5k");
+  $("l-date").value = $("l-date").max = isoDate(today());
+  $("l-dist").addEventListener("change", e => { $("l-custom").hidden = e.target.value !== "custom"; });
+  $("l-time").addEventListener("input", e => { autoColon(e.target, e); e.target.classList.remove("bad"); });
+  $("l-time").addEventListener("blur", () => {
+    const el = $("l-time"), m = metersOf(logDraft()), t = parseTime(el.value, m || 0);
+    if (t > 0) { el.value = fmt(t, t >= 3600); el.dataset.digits = el.value.replace(/\D/g, ""); }
+  });
+  $("l-date").addEventListener("change", syncUse);
+  $("log-form").addEventListener("input", e => e.target.classList?.remove("bad"));
+  $("log-form").addEventListener("submit", ev => {
+    ev.preventDefault();
+    const msg = $("l-msg"), draft = logDraft(), date = $("l-date").value, m = metersOf(draft);
+    const t = m ? parseTime(draft.time, m) : null, V = t > 0 ? scoreOf(m, t) : NaN;
+    const fail = (text, el) => { msg.textContent = text; msg.classList.add("err"); if (el) { el.classList.add("bad"); el.focus(); } };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Pick the date of the effort.", $("l-date"));
+    if (date > isoDate(today())) return fail("That date is in the future.", $("l-date"));
+    if (!m) return fail("Enter the distance.", $("l-cval"));
+    if (!(t > 0)) return fail(Number.isNaN(t) ? "Check the time: minutes and seconds must be under 60." : "Enter the finish time.", $("l-time"));
+    if (!(V >= 15 && V <= 90)) return fail("That time looks out of range for this distance.", $("l-time"));
+    const entry = cleanLog([{ date, kind: $("l-kind").value, ...draft, time: fmt(t, t >= 3600), note: $("l-note").value }])[0];
+    const a = cur(), use = $("l-use").checked;
+    a.log.push(entry); delete a.example;
+    if (use) useForPaces(entry);
+    $("l-time").value = ""; $("l-time").dataset.digits = ""; $("l-note").value = ""; $("l-date").classList.remove("bad");
+    render(); syncUse();
+    msg.classList.remove("err");
+    msg.textContent = `Logged ${effortName(entry)} ${KIND[entry.kind].toLowerCase()} in ${entry.time} (VDOT ${V.toFixed(1)})${use ? ". Training paces now use it." : "."}`;
+  });
+  $("log-rows").addEventListener("click", ev => {
+    const b = ev.target.closest("button[data-act]");
+    if (!b) return;
+    const a = cur(), entry = a.log.find(x => x.id === b.dataset.id), msg = $("l-msg");
+    if (!entry) return;
+    msg.classList.remove("err");
+    if (b.dataset.act === "use") {
+      useForPaces(entry); render();
+      msg.textContent = `Training paces now use the ${effortName(entry)} ${KIND[entry.kind].toLowerCase()} from ${fmtDate(parseDay(entry.date))}.`;
+      return;
+    }
+    // Delete takes a second tap to confirm
+    if (armedId !== entry.id) {
+      armedId = entry.id; b.textContent = "Tap again to delete"; b.classList.add("danger");
+      clearTimeout(armTimer);
+      armTimer = setTimeout(() => { armedId = null; if (b.isConnected) { b.textContent = "Delete"; b.classList.remove("danger"); } }, 4000);
+      return;
+    }
+    a.log = a.log.filter(x => x.id !== entry.id);
+    render(); syncUse();
+    msg.textContent = `Deleted the ${effortName(entry)} ${KIND[entry.kind].toLowerCase()} from ${fmtDate(parseDay(entry.date))}.`;
+  });
+
   renderAthletes();
   render();
+  syncUse();
 })();
 </script>
 <script>
