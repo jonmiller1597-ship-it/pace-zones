@@ -17,7 +17,10 @@ self.addEventListener("activate", e => {
 // 10 minutes), so a new deploy shows up on the next load instead of up to 10 minutes later.
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  const same = new URL(e.request.url).origin === self.location.origin;
+  const url = new URL(e.request.url);
+  // Sync talks to GitHub directly: never cache it or answer it from the cache
+  if (url.hostname === "api.github.com") return;
+  const same = url.origin === self.location.origin;
   e.respondWith(
     fetch(e.request, same ? { cache: "no-cache" } : undefined)
       .then(res => {
