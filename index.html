@@ -103,6 +103,19 @@ select#ath { width: auto; flex: 1 1 180px; max-width: 320px; font-weight: 600; }
 .ath-form { display: flex; gap: 6px; flex: 1 1 100%; min-width: 0; }
 .ath-form input[type="text"] { flex: 1; font-family: var(--font-body); }
 .ath-meta { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-left: auto; }
+.ath-meta .sync-bad, .sync-err { color: var(--bad); }
+/* Sync set-up, under the athlete bar */
+.sync-panel { flex: 1 1 100%; border-top: 1px solid var(--line); padding-top: 12px; font-size: 14px; line-height: 1.5; }
+.sync-panel h3 { font: 600 12.5px/1.2 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.sync-panel p, .sync-panel ol { margin: 0 0 10px; max-width: 68ch; }
+.sync-panel ol { padding-left: 20px; }
+.sync-panel li { margin-bottom: 4px; }
+.sync-panel a { color: var(--accent); }
+.sync-panel code { font-family: var(--font-mono); font-size: 13px; }
+.sync-panel .fields { grid-template-columns: 1fr 1fr; margin-bottom: 10px; max-width: 640px; }
+.sync-panel .btns { flex-wrap: wrap; margin-bottom: 8px; }
+.sync-panel .quiet { color: var(--muted); font-size: 13px; }
+@media (max-width: 640px) { .sync-panel .fields { grid-template-columns: 1fr; } }
 .link { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 .inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
@@ -118,7 +131,7 @@ select#ath { width: auto; flex: 1 1 180px; max-width: 320px; font-weight: 600; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field.full { grid-column: 1 / -1; }
 .field label { font-size: 12px; color: var(--muted); font-weight: 500; }
-select, input[type="text"], input[type="number"], input[type="date"] {
+select, input[type="text"], input[type="number"], input[type="date"], input[type="password"] {
   font: 500 16px/1.2 var(--font-body); color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; width: 100%; min-width: 0;
 }
@@ -330,9 +343,10 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     </form>
     <div class="ath-meta">
       <span id="ath-msg" role="status">Saved on this device.</span>
-      <button type="button" class="link" id="ath-export">Back up</button><span aria-hidden="true">·</span><button type="button" class="link" id="ath-import">Restore</button>
+      <button type="button" class="link" id="ath-export">Back up</button><span aria-hidden="true">·</span><button type="button" class="link" id="ath-import">Restore</button><span aria-hidden="true">·</span><button type="button" class="link" id="sync-open" aria-expanded="false" aria-controls="sync-panel">Sync</button>
       <input type="file" id="ath-file" accept="application/json,.json" hidden>
     </div>
+    <div class="sync-panel" id="sync-panel" hidden></div>
   </section>
 
   <section class="inputs" aria-label="Race inputs">
@@ -492,7 +506,11 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     <summary>About</summary>
     <div class="about-body">
       <h3>Athletes</h3>
-      <p>Each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device only. Use Back up to save a file of all athletes, and Restore on another device (or after clearing the browser) to load it. Restoring updates athletes already on the device and adds the rest.</p>
+      <p>Each athlete keeps their own recent race, goal race, goal time and date, saved as you type. They're stored in this browser on this device. To have them on your phone and your laptop, turn on Sync on each one (see below). Without sync, Back up saves a file of all athletes and Restore loads it on another device or after clearing the browser; restoring replaces athletes already on the device with the file's copy and adds the rest.</p>
+      <h3>Sync between devices</h3>
+      <p>Sync keeps the athletes the same on every device where it's turned on, through a private GitHub repository that only you can see. The app keeps one file there, pace-zones.json, and each sync is a commit, so GitHub holds every earlier version. Each device keeps working offline and catches up when it's back online.</p>
+      <p>When the same athlete is changed on two devices, the newer change wins for each part separately: name, recent race, goal race, fitness settings and edited paces. Logged efforts merge one by one, so a race logged on the phone and another logged on the laptop are both kept, and a deletion on one device reaches the others. Units stay a per-device choice.</p>
+      <p>The access token is stored only in this browser and is sent only to GitHub. Anyone using this browser could use it to read or change that one repository, so give it access to that repository alone.</p>
       <h3>How it works</h3>
       <p>Every training pace comes from the recent race, so the zones match current fitness, as Daniels and McMillan advise. The goal race shows up in three places: goal pace on the goal race's row, used only for goal-pace sessions; the timeline check; and checkpoint race times. A recent, all-out race on a flat course gives the best numbers.</p>
       <h3>Timeline check</h3>
@@ -567,6 +585,15 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
 
   // Athletes: each keeps their own recent race and goal race, saved in this browser. Units are shared.
   const KEY = "pz-athletes";
+  // For sync, each athlete records when each of these was last changed, and each logged effort when it was
+  const FIELDS = ["name", "r", "g", "fit", "pins"];
+  const stampOf = v => Number.isFinite(v) && v > 0 ? Math.round(v) : 0;
+  // Deletions (id → when), kept for a year so a device that was offline for a while still hears about them
+  function cleanGone(o) {
+    const out = {}, cut = Date.now() - 365 * DAY;
+    if (o && typeof o === "object") for (const id of Object.keys(o).sort()) if (/^[\w-]{1,40}$/.test(id) && stampOf(o[id]) > cut) out[id] = stampOf(o[id]);
+    return out;
+  }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   function cleanSide(s, isGoal) {
     s = s && typeof s === "object" ? s : {};
@@ -583,6 +610,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     name: String(a.name ?? "").trim().slice(0, 40) || `Athlete ${n || 1}`,
     r: cleanSide(a.r, false), g: cleanSide(a.g, true), log: cleanLog(a.log),
     fit: { src: a.fit?.src === "log" ? "log" : "race", tt: a.fit?.tt !== false }, pins: cleanPins(a.pins),
+    ts: Object.fromEntries(FIELDS.map(k => [k, stampOf(a.ts?.[k])])), logGone: cleanGone(a.logGone),
     ...(a.example === true ? { example: true } : {})
   });
   // A logged race or time trial: date, type, distance, time and an optional note
@@ -594,7 +622,8 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
       kind: e.kind === "tt" ? "tt" : "race",
       use: e.use !== false,
       ...cleanSide(e, false),
-      note: typeof e.note === "string" ? e.note.trim().slice(0, 60) : ""
+      note: typeof e.note === "string" ? e.note.trim().slice(0, 60) : "",
+      mod: stampOf(e.mod)
     }));
   }
   // Edited zone paces, in seconds per metre (lo = fast end), with the date they were set
@@ -614,6 +643,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
         db.list = db.list.filter(a => a && typeof a === "object").map((a, i) => cleanAthlete(a, i + 1));
         if (db.list.length) {
           if (!db.list.some(a => a.id === db.current)) db.current = db.list[0].id;
+          db.gone = cleanGone(db.gone);
           return db;
         }
       }
@@ -623,15 +653,46 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     try { old = JSON.parse(localStorage.getItem("pz-state")); } catch (e) {}
     // With nothing saved, the first athlete holds example numbers until someone edits it or a backup replaces it
     const a = cleanAthlete({ r: old?.r || { dist: "5k", time: "22:30" }, g: old?.g || { dist: "half", time: "1:45:00" }, example: !old });
-    return { unit: old?.unit, current: a.id, list: [a] };
+    return { unit: old?.unit, current: a.id, list: [a], gone: {} };
   }
   const db = loadDb();
   const cur = () => db.list.find(a => a.id === db.current);
   // state.r and state.g are the current athlete's own records, so edits land on that athlete
   const state = { unit: db.unit, r: cur().r, g: cur().g };
+  // Change tracking for sync: each save compares the athletes with the last save and stamps the time on whatever
+  // changed, field by field and effort by effort, so edits made on two devices can be merged. Example athletes don't sync.
+  const entryJSON = e => JSON.stringify({ ...e, mod: 0 });
+  const snapOf = () => new Map(db.list.filter(a => !a.example).map(a => [a.id, {
+    f: Object.fromEntries(FIELDS.map(k => [k, JSON.stringify(a[k])])), log: new Map(a.log.map(e => [e.id, entryJSON(e)]))
+  }]));
+  let snap = snapOf();
+  function stamp() {
+    const now = Date.now(), ids = new Set();
+    let changed = false;
+    for (const a of db.list) {
+      if (a.example) continue;
+      ids.add(a.id);
+      const s = snap.get(a.id), seen = new Set();
+      for (const k of FIELDS) if (!s || s.f[k] !== JSON.stringify(a[k])) { a.ts[k] = now; changed = true; }
+      for (const e of a.log) { seen.add(e.id); if (!s || s.log.get(e.id) !== entryJSON(e)) { e.mod = now; changed = true; } }
+      if (s) for (const id of s.log.keys()) if (!seen.has(id)) { a.logGone[id] = now; changed = true; }
+    }
+    for (const id of snap.keys()) if (!ids.has(id)) { db.gone[id] = now; changed = true; }
+    if (changed) snap = snapOf();
+    return changed;
+  }
+  // Sync settings live apart from the athletes, so backups never carry the access token
+  const SYNC_KEY = "pz-sync";
+  let sync = (() => {
+    try { const v = JSON.parse(localStorage.getItem(SYNC_KEY)); if (v && /^[\w.-]+\/[\w.-]+$/.test(v.repo) && typeof v.token === "string" && v.token) return v; } catch (e) {}
+    return null;
+  })();
+  const ss = { busy: false, again: false, timer: 0, error: "", stopped: false, offline: false, dirty: false, manual: false };
   function save() {
     db.unit = state.unit;
+    const changed = stamp();
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
+    if (changed) syncSoon();
   }
 
   // Race paces at the five reference distances, each from the VDOT the fitness model gives at that distance
@@ -1286,8 +1347,8 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
   let msgTimer;
   function flash(text) {
     const el = $("ath-msg");
-    el.textContent = text; clearTimeout(msgTimer);
-    msgTimer = setTimeout(() => { el.textContent = "Saved on this device."; }, 5000);
+    el.textContent = text; el.classList.remove("sync-bad"); clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { msgTimer = 0; showSync(); }, 5000);
   }
   // Athletes sort by last name: the last word with a letter in it, skipping Jr., Sr., II and the like,
   // then by full name ("Athlete 1" and "Sam" sort under Athlete and Sam)
@@ -1393,6 +1454,235 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     flash(`Restored ${list.length} athlete${list.length === 1 ? "" : "s"}${updated ? ` (${added} new, ${updated} updated)` : ""}.`);
   });
 
+  // Sync between devices through one file in the coach's own private GitHub repository. Each device works
+  // offline as before; a sync reads the file, merges it with what's here, and writes the merge back.
+  const API = "https://api.github.com", SYNC_FILE = "pace-zones.json";
+  const saveSync = () => { try { if (sync) localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); else localStorage.removeItem(SYNC_KEY); } catch (e) {} };
+  const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const byDateId = (a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : byId(a, b);
+  const normAthlete = a => { const c = cleanAthlete(a); delete c.example; c.log.sort(byDateId); return c; };
+  const canon = d => JSON.stringify({ athletes: d.list.map(normAthlete).sort(byId), gone: cleanGone(d.gone) });
+  // The newer of two versions; equal times break by content, so every device picks the same one
+  const pick = (x, tx, y, ty) => tx !== ty ? (tx > ty ? x : y) : JSON.stringify(x) >= JSON.stringify(y) ? x : y;
+  function mergeAthlete(a, b) {
+    const out = { id: a.id, ts: {} };
+    for (const k of FIELDS) { out[k] = pick(a[k], a.ts[k], b[k], b.ts[k]); out.ts[k] = Math.max(a.ts[k], b.ts[k]); }
+    const logGone = { ...a.logGone }, entries = new Map();
+    for (const [id, t] of Object.entries(b.logGone)) logGone[id] = Math.max(logGone[id] || 0, t);
+    for (const e of [...a.log, ...b.log]) { const o = entries.get(e.id); entries.set(e.id, o ? pick(e, e.mod || 0, o, o.mod || 0) : e); }
+    // An effort deleted on one device stays deleted unless it was edited after that
+    out.log = [...entries.values()].filter(e => !(logGone[e.id] >= (e.mod || 0)));
+    out.logGone = logGone;
+    return out;
+  }
+  const lastEdit = a => Math.max(0, ...FIELDS.map(k => a.ts[k]), ...a.log.map(e => e.mod || 0));
+  function mergeDb(L, R) {
+    const gone = { ...L.gone }, map = new Map(R.list.map(a => [a.id, a]));
+    for (const [id, t] of Object.entries(R.gone)) gone[id] = Math.max(gone[id] || 0, t);
+    for (const a of L.list) map.set(a.id, map.has(a.id) ? mergeAthlete(a, map.get(a.id)) : a);
+    return { list: [...map.values()].filter(a => !(gone[a.id] >= lastEdit(a))).map(normAthlete).sort(byId), gone: cleanGone(gone) };
+  }
+  // Puts merged athletes in place without counting them as edits made here
+  function applyLocal(m) {
+    const ex = db.list.filter(a => a.example);
+    db.list = m.list.length ? m.list : ex.length ? ex : [cleanAthlete({ example: true }, 1)];
+    db.gone = m.gone;
+    if (!cur()) db.current = [...db.list].sort(byLastName)[0].id;
+    const a = cur(); state.r = a.r; state.g = a.g;
+    snap = snapOf();
+    disarm(); fillInputs(); renderAthletes(); render(); syncUse();
+  }
+
+  const toB64 = str => {
+    const b = new TextEncoder().encode(str); let bin = "";
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  const fromB64 = str => new TextDecoder().decode(Uint8Array.from(atob(str.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  const ghFetch = (path, opts = {}, accept = "application/vnd.github+json", cfg = sync) => fetch(`${API}/repos/${cfg.repo}${path}`, {
+    ...opts, cache: "no-store",
+    headers: { Accept: accept, Authorization: `Bearer ${cfg.token}`, ...(opts.body ? { "Content-Type": "application/json" } : {}) }
+  });
+  const stopErr = msg => Object.assign(new Error(msg), { stop: true });
+  async function apiError(res) {
+    if (res.status === 401) return stopErr("GitHub didn't accept the access token. It may have expired or been deleted.");
+    if (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0") return new Error("GitHub's hourly limit was reached. It will try again later.");
+    if (res.status === 403) return stopErr("The access token can't save to the repository. Give it Contents: Read and write.");
+    if (res.status === 404) return stopErr("The repository wasn't found, or the access token can't see it.");
+    let msg = ""; try { msg = (await res.json()).message || ""; } catch (e) {}
+    return new Error(`GitHub answered ${res.status}${msg ? ` (${msg})` : ""}. It will try again.`);
+  }
+  async function readRemote(j) {
+    let text = j.encoding === "base64" ? fromB64(j.content || "") : "";
+    if (!text && j.size > 0) { // files over 1 MB come without their content
+      const raw = await ghFetch(`/contents/${SYNC_FILE}`, {}, "application/vnd.github.raw+json");
+      if (!raw.ok) throw await apiError(raw);
+      text = await raw.text();
+    }
+    if (!text.trim()) return { list: [], gone: {} };
+    let d; try { d = JSON.parse(text); } catch (e) {}
+    if (!d || d.app !== "pace-zones" || !Array.isArray(d.athletes))
+      throw stopErr(`${SYNC_FILE} in the repository isn't a Pace Zones file, so nothing was changed.`);
+    return { list: d.athletes.filter(a => a && typeof a === "object").map(normAthlete), gone: cleanGone(d.gone) };
+  }
+  const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" : /Macintosh/.test(u) ? (navigator.maxTouchPoints > 1 ? "iPad" : "Mac") : /Windows/.test(u) ? "Windows" : /CrOS/.test(u) ? "Chromebook" : "a browser"; };
+
+  async function syncNow(manual) {
+    if (!sync) return;
+    if (ss.busy) { ss.again = true; return; }
+    clearTimeout(ss.timer); ss.timer = 0;
+    if (ss.stopped && !manual) { showSync(); return; }
+    ss.busy = true; ss.again = false; ss.manual = !!manual; showSync();
+    try {
+      let done = false;
+      for (let attempt = 0; attempt < 4 && !done; attempt++) {
+        const res = await ghFetch(`/contents/${SYNC_FILE}`);
+        let remote = { list: [], gone: {} }, sha = null;
+        if (res.ok) { const j = await res.json(); sha = j.sha; remote = await readRemote(j); }
+        else if (res.status !== 404) throw await apiError(res);
+        if (!sync) return;
+        const local = { list: db.list.filter(a => !a.example), gone: db.gone }, m = mergeDb(local, remote);
+        if (canon(m) !== canon(local)) {
+          // Don't redraw a pace being typed: if this athlete changed elsewhere, catch up after the edit
+          const mc = m.list.find(a => a.id === db.current);
+          if (editing && JSON.stringify(mc) !== JSON.stringify(normAthlete(cur()))) ss.again = true;
+          else applyLocal(m);
+        }
+        if (canon(m) === canon(remote) && (sha || !m.list.length)) { done = true; break; }
+        const n = m.list.length, body = JSON.stringify({
+          message: `Pace Zones: ${n} athlete${n === 1 ? "" : "s"}, from ${deviceName()}`,
+          content: toB64(JSON.stringify({ app: "pace-zones", version: 2, saved: new Date().toISOString(), athletes: m.list, gone: m.gone }, null, 1)),
+          ...(sha ? { sha } : {})
+        });
+        const put = await ghFetch(`/contents/${SYNC_FILE}`, { method: "PUT", body });
+        if (put.ok) done = true;
+        else if (put.status !== 409 && put.status !== 422) throw await apiError(put); // 409/422: another device saved first, so read again
+      }
+      if (!done) throw new Error("Another device kept saving at the same moment. It will try again.");
+      sync.at = Date.now(); saveSync();
+      ss.error = ""; ss.stopped = false; ss.offline = false; ss.dirty = false;
+    } catch (e) {
+      ss.offline = e instanceof TypeError && !navigator.onLine;
+      ss.error = ss.offline ? "" : e instanceof TypeError ? "Couldn't reach GitHub. It will try again." : e.message;
+      ss.stopped = !!e.stop;
+    } finally {
+      ss.busy = false; showSync();
+    }
+    if (ss.again) syncSoon(editing ? 5000 : 1000);
+  }
+  function syncSoon(ms = 2500) {
+    if (!sync) return;
+    clearTimeout(ss.timer); ss.dirty = true;
+    ss.timer = setTimeout(() => { ss.timer = 0; syncNow(); }, ms);
+    showSync();
+  }
+  const when = t => {
+    const d = new Date(t);
+    if (Date.now() - t < 60e3) return "just now";
+    return d.toDateString() === new Date().toDateString() ? `at ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : `on ${fmtDate(d)}`;
+  };
+  function syncText() {
+    if (!sync) return { text: "Saved on this device." };
+    if (ss.timer || (ss.busy && (ss.dirty || ss.manual))) return { text: "Syncing…" };
+    if (ss.error) return { text: `Not synced: ${ss.error}`, bad: true };
+    if (ss.offline || !navigator.onLine) return { text: "Offline. Changes are saved here and will sync later." };
+    return { text: sync.at ? `Synced ${when(sync.at)}` : "Synced" };
+  }
+  function showSync() {
+    const t = syncText(), st = $("sync-status");
+    if (st) { st.textContent = t.text; st.classList.toggle("sync-err", !!t.bad); }
+    if (msgTimer) return;
+    const el = $("ath-msg");
+    if (el.textContent !== t.text) el.textContent = t.text;
+    el.classList.toggle("sync-bad", !!t.bad);
+  }
+
+  // Set-up panel
+  function renderSyncPanel() {
+    $("sync-panel").innerHTML = sync ? `
+      <h3>Sync between devices</h3>
+      <p>On for this device, through the private repository <b>${esc(sync.repo)}</b>. It syncs when the app opens, a few seconds after each change, and every minute while it's open. Turn it on the same way on your other devices.</p>
+      <p id="sync-status" role="status"></p>
+      <div class="btns"><button type="button" class="btn" id="sync-now">Sync now</button><button type="button" class="btn" id="sync-off">Turn off on this device</button><button type="button" class="btn" id="sync-close">Close</button></div>
+      <p class="quiet">Every sync is saved in that repository as a commit, so GitHub keeps each earlier version of <code>${SYNC_FILE}</code>.</p>`
+    : `
+      <h3>Sync between devices</h3>
+      <p>Keep these athletes the same on your phone and laptop. They're saved to a private GitHub repository that only you can see. Set it up once, then turn it on with the same two details on each device.</p>
+      <ol>
+        <li>On GitHub, <a href="https://github.com/new" target="_blank" rel="noopener">create a new repository</a>, for example <code>pace-zones-data</code>, and set it to <b>Private</b>.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a fine-grained access token</a>. Under Repository access, choose <b>Only select repositories</b> and pick that repository. Under Permissions, add <b>Contents</b> and set it to <b>Read and write</b>. Expiration can be <b>No expiration</b>. Generate it and copy it.</li>
+        <li>Enter the repository and paste the token below.</li>
+      </ol>
+      <form id="sync-form" autocomplete="off">
+        <div class="fields">
+          <div class="field"><label for="sync-repo">Repository</label><input id="sync-repo" type="text" placeholder="your-name/pace-zones-data" autocapitalize="off" spellcheck="false"></div>
+          <div class="field"><label for="sync-token">Access token</label><input id="sync-token" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></div>
+        </div>
+        <div class="btns"><button type="submit" class="btn primary" id="sync-connect">Turn on sync</button><button type="button" class="btn" id="sync-close">Cancel</button></div>
+        <p id="sync-msg" role="status"></p>
+      </form>
+      <p class="quiet">The token is kept only in this browser and is only sent to GitHub. It can reach that one repository and nothing else in your account.</p>`;
+    showSync();
+  }
+  function toggleSyncPanel(open) {
+    const p = $("sync-panel");
+    p.hidden = !open; $("sync-open").setAttribute("aria-expanded", open);
+    if (open) { renderSyncPanel(); $("sync-repo")?.focus(); }
+  }
+  // Accepts owner/name, or a pasted github.com address
+  const normRepo = v => {
+    const m = v.trim().replace(/^https?:\/\//i, "").replace(/^(www\.)?github\.com\//i, "").replace(/\.git$/i, "").replace(/\/+$/, "").match(/^([\w.-]+)\/([\w.-]+)$/);
+    return m ? `${m[1]}/${m[2]}` : "";
+  };
+  async function connectSync() {
+    const msg = $("sync-msg"), btn = $("sync-connect");
+    const repo = normRepo($("sync-repo").value), token = $("sync-token").value.trim();
+    msg.classList.add("sync-err");
+    if (!repo) { msg.textContent = "Enter the repository as your-name/repository-name."; return; }
+    if (!token) { msg.textContent = "Paste the access token."; return; }
+    btn.disabled = true; msg.classList.remove("sync-err"); msg.textContent = "Checking with GitHub…";
+    try {
+      const res = await ghFetch("", {}, undefined, { repo, token });
+      if (res.status === 401) throw new Error("GitHub didn't accept that token. Copy it again; it starts with github_pat_.");
+      if (res.status === 404 || res.status === 403) throw new Error("Couldn't find that repository. Check the name, and that the token was given access to it.");
+      if (!res.ok) throw await apiError(res);
+      const j = await res.json();
+      if (!j.private) throw new Error("That repository is public, so anyone could read your athletes' data. Make it private on GitHub first, then try again.");
+      sync = { repo: j.full_name || repo, token }; ss.stopped = false; ss.error = "";
+      saveSync();
+      msg.textContent = "Syncing…";
+      await syncNow(true);
+      if (ss.stopped) { const e = ss.error; sync = null; saveSync(); ss.error = ""; ss.stopped = false; throw new Error(e); }
+      renderSyncPanel();
+      const n = db.list.filter(a => !a.example).length;
+      flash(`Sync is on: ${n} athlete${n === 1 ? "" : "s"} in step with ${sync.repo}.`);
+    } catch (e) {
+      msg.classList.add("sync-err");
+      msg.textContent = e instanceof TypeError ? "Couldn't reach GitHub. Check the connection and try again." : e.message;
+      showSync();
+    } finally {
+      if (btn.isConnected) btn.disabled = false;
+    }
+  }
+  $("sync-open").addEventListener("click", () => toggleSyncPanel($("sync-panel").hidden));
+  $("sync-panel").addEventListener("submit", e => { e.preventDefault(); connectSync(); });
+  $("sync-panel").addEventListener("click", e => {
+    const id = e.target.closest("button")?.id;
+    if (id === "sync-close") toggleSyncPanel(false);
+    if (id === "sync-now") syncNow(true);
+    if (id === "sync-off") {
+      sync = null; saveSync(); clearTimeout(ss.timer); Object.assign(ss, { timer: 0, error: "", stopped: false, offline: false, again: false });
+      renderSyncPanel(); flash("Sync is off on this device. The athletes stay here.");
+    }
+  });
+  window.addEventListener("online", () => syncNow());
+  window.addEventListener("offline", showSync);
+  // Catch up when the app comes back to the screen; send pending changes when it leaves
+  document.addEventListener("visibilitychange", () => {
+    if (sync && (document.visibilityState === "visible" || ss.timer)) syncNow();
+  });
+  setInterval(() => { if (sync && document.visibilityState === "visible") syncNow(); }, 60e3);
+
   // Log form
   const logDraft = () => ({ dist: $("l-dist").value, time: $("l-time").value.trim(), cval: $("l-cval").value, cunit: $("l-cunit").value });
   // Updating the paces is the default only for the newest effort, so back-filling old races leaves them alone
@@ -1461,6 +1751,8 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
   renderAthletes();
   render();
   syncUse();
+  showSync();
+  syncNow();
 })();
 </script>
 <script>
