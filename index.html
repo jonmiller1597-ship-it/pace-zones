@@ -261,13 +261,22 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
 .log .l-d { white-space: nowrap; }
 .log .l-d span, .log .l-sub, .log .l-q span { display: block; font-size: 12px; color: var(--muted); }
 .log .l-name { display: flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; }
-.log .key { width: 12px; height: 12px; flex: none; overflow: visible; }
+.log .key, .prs .key { width: 12px; height: 12px; flex: none; overflow: visible; }
+.prs .l-name { display: flex; align-items: center; gap: 7px; }
+.prs .nw { white-space: nowrap; }
 .log .l-t, .log .l-q { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .log .l-t { margin-left: 4px; }
 .log .l-paces { color: var(--accent); font-weight: 600; }
 .log .l-acts { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; font-size: 12.5px; }
 .log .l-acts .link { padding: 3px 0; }
 .log .l-acts .link.danger { color: var(--bad); font-weight: 600; }
+.pr-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: var(--accent); color: var(--surface); font: 700 10.5px/1.4 var(--font-body); letter-spacing: 0.04em; vertical-align: 1px; }
+.prs .pr-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.prs .pr-sub { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.prs .pr-gain { color: var(--accent); font-weight: 600; }
+.prs th.r, .prs td.r { text-align: right; }
+.prs td { vertical-align: middle; }
+.prs .pr-d { font-weight: 600; white-space: nowrap; }
 
 /* About: the notes on method and storage, folded away until opened */
 .about { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
@@ -479,6 +488,12 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
         <p class="fine" id="l-msg" role="status" style="margin-top:8px"></p>
       </form>
     </div>
+    <div class="table-wrap" id="pr-card" hidden>
+      <table class="prs">
+        <thead><tr><th>Personal record</th><th>Time</th><th class="r">Improvement</th></tr></thead>
+        <tbody id="pr-rows"></tbody>
+      </table>
+    </div>
     <div class="panel" id="chart-card">
       <div class="chart-head">
         <h3><span id="chart-title">Half marathon equivalent of each effort</span> <span>· faster is higher</span></h3>
@@ -519,6 +534,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
       <p>Sessions build over the last 8–10 weeks by lengthening the reps at the same pace, as Hudson, McMillan, Pfitzinger and the Hansons do. The 5K ladder follows McMillan (400 m up to 5 × 1000 m), the 10K peak session follows John Davis (4 × 2 km), the half follows Pfitzinger's 2-mile repeats and goal-pace long-run finishes, and the marathon follows Pfitzinger's goal-pace segments in long runs (8 up to 14 miles). The ladders for races shorter than 5K and the earlier 10K steps apply the same principle and are not taken from a named plan. If goal pace feels like a strain before halfway in two sessions in a row, the goal is likely too fast for this block.</p>
       <h3>Progress</h3>
       <p>Each logged race or time trial is scored as a VDOT and converted to the goal distance, so a 5K, a 10K and a half can sit on one chart. The goal line is the goal time; the dashed target path runs from today's fitness to the goal by the start of the taper, the same even path the checkpoints use. Time trials run alone tend to be slower than races: a small study of 10K runners found races about 2% faster than solo time trials, so compare time trials with time trials where you can. Logging an effort can also update the training paces, which is on by default for the newest effort.</p>
+      <p>Personal records list the fastest logged time at each distance, races and time trials alike (the marker shows which), with how much it beat the previous best. A custom distance that matches a standard one to the meter counts as that distance. The PR tag in the effort list marks each current record.</p>
       <h3>Combined fitness and edited paces</h3>
       <p>One race gives one fitness number (a VDOT), and Daniels' tables turn it into paces at every distance. Many runners don't fit those tables evenly: some are relatively faster over 5K than over a half, others the reverse. Large studies of race results find that each runner has their own speed–endurance profile (Blythe and Király, 2016, from 1.4 million UK performances; Emig and Peltonen, 2020, with an aerobic power index and an endurance index per runner). Combined mode fits that profile: each ticked effort becomes a VDOT at its distance, and the calculator fits a level plus a tilt across distances, so short-race paces lean on short races and marathon pace leans on long ones.</p>
       <p>Each effort is weighted by how reliable it is. Race-to-race variation is about 2% of speed up to 15K and about 3% for the half and marathon (Hopkins and Hewson, 2001). Older efforts count for less, on the assumption that fitness drifts by about one VDOT point every six weeks, in line with Daniels' guideline. Solo time trials can be counted as 2% slower than races, from studies that found runners about 2% faster in a race than alone. The tilt is held close to Daniels' tables unless the evidence is strong (equivalent to a spread in Riegel's exponent of about 0.02), so two races alone can't bend it far, and it isn't extended more than one doubling of distance past your shortest and longest efforts.</p>
@@ -1110,6 +1126,36 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
   }
   const setsPaces = r => r.ok && state.r.dist === r.e.dist && metersOf(state.r) === r.m && parseTime(state.r.time, r.m) === r.t;
 
+  // Personal records: the fastest logged time at each distance. Distances match by meters,
+  // so a custom 3 km and the 3K are one record. A tie doesn't take the record from the earlier effort.
+  function personalRecords(rows) {
+    const by = new Map();
+    for (const r of rows.filter(r => r.ok).slice().sort((a, b) => a.d - b.d || (a.e.id > b.e.id ? 1 : -1))) {
+      const k = Math.round(r.m);
+      let g = by.get(k);
+      if (!g) by.set(k, g = { m: r.m, label: null, n: 0, best: null, prev: null });
+      if (r.e.dist !== "custom" || !g.label) g.label = r.e.dist === "custom" ? effortName(r.e) : dist(r.e.dist).label;
+      g.n++;
+      if (!g.best || r.t < g.best.t) { g.prev = g.best; g.best = r; }
+    }
+    return [...by.values()].sort((a, b) => a.m - b.m);
+  }
+  function renderPRs(prs) {
+    $("pr-card").hidden = !prs.length;
+    const paceUnit = state.unit === "400" ? " per 400 m" : "/" + state.unit;
+    $("pr-rows").innerHTML = prs.map(g => {
+      const b = g.best, e = b.e, long = b.t >= 3600;
+      const gain = g.prev ? `<span class="pr-gain">−${fmt(g.prev.t - b.t, false)}</span><span class="pr-sub">from ${fmt(g.prev.t, long)} <span class="nw">(${esc(fmtDate(g.prev.d))})</span></span>`
+        : `–<span class="pr-sub">${g.n === 1 ? "first at this distance" : `${g.n} efforts`}</span>`;
+      return `<tr>
+        <td><span class="pr-d">${esc(g.label)}</span><span class="pr-sub">${esc(fmtDate(b.d))} · ${KIND[e.kind]}${e.note ? " · " + esc(e.note) : ""}</span></td>
+        <td><span class="l-name"><svg class="key" viewBox="-7 -7 14 14" aria-hidden="true">${marker(e.kind, 4)}</svg><span class="pr-time">${fmt(b.t, long)}</span></span><span class="pr-sub">${fmtPace(b.t / b.m)}${paceUnit}</span></td>
+        <td class="r">${gain}</td>
+      </tr>`;
+    }).join("");
+    return new Set(prs.map(g => g.best.e.id));
+  }
+
   let armedId = null, armTimer, chartArgs = null;
   function renderProgress(goal, A, P, F) {
     armedId = null; clearTimeout(armTimer);
@@ -1123,6 +1169,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
     $("legend").hidden = !pts.length;
     $("prog-empty").hidden = !!pts.length;
     $("prog-empty").textContent = rows.length ? "None of the logged efforts has a usable time." : `No races or time trials logged for ${cur().name} yet. Log one above and it appears here.`;
+    const prIds = renderPRs(personalRecords(rows));
     $("chart-title").textContent = `${label} equivalent of each effort`;
     $("log-eq-h").textContent = `${short} equiv.`;
 
@@ -1131,7 +1178,7 @@ thead th { font-size: 12px; letter-spacing: 0.06em; color: var(--muted); font-we
       const status = combined ? (e.use && share.has(e.id) ? ` · <span class="l-paces">${Math.max(1, Math.round(share.get(e.id) * 100))}% of fitness</span>` : e.use ? "" : " · left out") : paces ? ' · <span class="l-paces">sets paces</span>' : "";
       return `<tr>
         <td class="l-d">${esc(fmtDay(r.d))}<span>${r.d.getFullYear()}</span></td>
-        <td><span class="l-name"><svg class="key" viewBox="-7 -7 14 14" aria-hidden="true">${marker(e.kind, 4)}</svg>${esc(SHORT[e.dist] || effortName(e))}<span class="l-t">${r.ok ? fmt(r.t, r.t >= 3600) : esc(e.time || "–")}</span></span>
+        <td><span class="l-name"><svg class="key" viewBox="-7 -7 14 14" aria-hidden="true">${marker(e.kind, 4)}</svg>${esc(SHORT[e.dist] || effortName(e))}<span class="l-t">${r.ok ? fmt(r.t, r.t >= 3600) : esc(e.time || "–")}</span>${prIds.has(e.id) ? '<span class="pr-tag" title="Personal record at this distance">PR</span>' : ""}</span>
           <span class="l-sub">${KIND[e.kind]}${status}${e.note ? " · " + esc(e.note) : ""}</span>
           <span class="l-acts">${combined ? `<button type="button" class="link" data-act="toggle" data-id="${esc(e.id)}">${e.use ? "Leave out" : "Include"}</button>` : r.ok && !paces ? `<button type="button" class="link" data-act="use" data-id="${esc(e.id)}">Set paces</button>` : ""}<button type="button" class="link" data-act="del" data-id="${esc(e.id)}" aria-label="Delete ${esc(`${KIND[e.kind]}, ${effortName(e)}, ${fmtDate(r.d)}`)}">Delete</button></span></td>
         <td class="l-q r">${r.ok ? fmt(predict(M, r.V), long) : "–"}<span>${r.ok ? "VDOT " + r.V.toFixed(1) : "Check the time"}</span></td>
